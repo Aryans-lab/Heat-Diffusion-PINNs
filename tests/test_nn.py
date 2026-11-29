@@ -13,8 +13,8 @@ torch.set_num_threads(2)
 @pytest.mark.parametrize("fourier,rwf", [(0, False), (8, True)])
 def test_forward_jet_matches_autograd(fourier, rwf):
     spec = NetSpec(in_dim=3, width=10, depth=2, fourier_features=fourier, rwf=rwf)
-    p = init_params(spec, 1, 0, torch.float64, "cpu")[0]
-    z = torch.rand(5, 3, dtype=torch.float64)
+    p = init_params(spec, 1, 0, torch.float32, "cpu")[0]
+    z = torch.rand(5, 3, dtype=torch.float32)
     u, du, d2u = forward_jet(spec, p, z)
     f = lambda zz: forward_jet(spec, p, zz[None])[0][0]
     for i in range(5):
@@ -29,13 +29,13 @@ def test_hard_constraints_hold_exactly():
     pinn = HeatPINN(p, NetSpec(in_dim=3, width=8, depth=2), constraint="ic_bc", n_colloc=64, device="cpu")
     P = pinn.init(2, 0)
     x = np.random.default_rng(0).random((20, 2))
-    Z0 = torch.tensor(np.c_[x, np.zeros(20)])
-    assert torch.allclose(pinn.predict(P, Z0)[0], torch.tensor(p.initial_condition(x)), atol=1e-12)
+    Z0 = torch.tensor(np.c_[x, np.zeros(20)], dtype=torch.float32)
+    assert torch.allclose(pinn.predict(P, Z0)[0], torch.tensor(p.initial_condition(x), dtype=torch.float32), atol=1e-6)
     xb = x.copy()
     xb[:10, 0] = 0.0
     xb[10:, 1] = 1.0
-    Zb = torch.tensor(np.c_[xb, np.full(20, 0.4)])
-    assert pinn.predict(P, Zb).abs().max() < 1e-12
+    Zb = torch.tensor(np.c_[xb, np.full(20, 0.4)], dtype=torch.float32)
+    assert pinn.predict(P, Zb).abs().max() < 1e-6
 
 
 def test_gauss_newton_system_is_consistent_with_the_loss():
@@ -49,9 +49,9 @@ def test_gauss_newton_system_is_consistent_with_the_loss():
     loss, A, g = pinn.system(P, Y[0], alpha[0], sqrtw[0])
     L = pinn.loss(P, Y[0], alpha[0], sqrtw[0])
     grad, = torch.autograd.grad(L, P)
-    assert torch.allclose(loss, L, rtol=1e-12)
-    assert torch.allclose(2 * g, grad, rtol=1e-8, atol=1e-12)
-    assert torch.allclose(A, A.T) and torch.linalg.eigvalsh(A).min() > -1e-10
+    assert torch.allclose(loss, L, rtol=1e-6)
+    assert torch.allclose(2 * g, grad, rtol=1e-5, atol=1e-6)
+    assert torch.allclose(A, A.T) and torch.linalg.eigvalsh(A).min() > -1e-6
 
 
 @pytest.mark.slow

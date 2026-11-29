@@ -1,0 +1,40 @@
+{
+ "experiment": "pinn_ensemble",
+ "preset": "paper",
+ "config": {
+  "alpha0": 0.1,
+  "sigma": 0.02,
+  "n_space": 5,
+  "n_time": 20,
+  "n_datasets": 64,
+  "seed": 7,
+  "n_modes": 160,
+  "rhos": [
+   0.1,
+   0.5,
+   1.0
+  ],
+  "width": 24,
+  "depth": 3,
+  "n_colloc": 2048,
+  "alpha_init": 0.07,
+  "lm_iters": 600,
+  "group_size": 8,
+  "init_seed": 0,
+  "alpha_warmup": 40,
+  "certify_tol": 0.01,
+  "theory_experiments": 4000
+ },
+ "seconds": 1821.187906742096,
+ "environment": {
+  "python": "3.12.4",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "numpy": "2.5.5",
+  "time": "2026-11-29 10:48:37",
+  "torch": "2.5.1+cu121",
+  "cuda": true,
+  "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
+  "git": "063ec36",
+  "git_dirty": true
+ }
+}

@@ -44,14 +44,15 @@
    3.1623
   ]
  },
- "seconds": 649.280736207962,
+ "seconds": 913.1152727603912,
  "environment": {
-  "python": "3.11.2",
-  "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
-  "numpy": "2.4.6",
-  "time": "2026-11-13 14:24:11",
-  "torch": "2.15.0+cu132",
+  "python": "3.12.4",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "numpy": "2.0.1",
+  "time": "2026-11-28 17:54:51",
+  "torch": "2.11.0+cpu",
   "cuda": false,
-  "git": "7a2db1a"
+  "git": "063ec36",
+  "git_dirty": true
  }
 }

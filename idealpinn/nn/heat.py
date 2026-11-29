@@ -47,7 +47,7 @@ class HeatPINN:
                  n_colloc: int = 2048, n_ic: int = 256, n_bc: int = 256,
                  sensors: tuple[np.ndarray, np.ndarray] | None = None,
                  learn_alpha: bool = False, alpha_init: float = 0.05,
-                 soft_ic: bool = True, device: str | None = None, dtype=torch.float64, seed: int = 0):
+                 soft_ic: bool = True, device: str | None = None, dtype=torch.float32, seed: int = 0):
         if constraint not in ("ic_bc", "bc", "none"):
             raise ValueError(constraint)
         assert spec.in_dim == problem.dim + 1

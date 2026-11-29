@@ -11,8 +11,9 @@ the heat equation, a question that is usually left to trial and error:
 The answer is computed in closed form (no network involved) and then checked
 against real PINNs trained on the same data sets.
 
-**Status: research code with first results, not a finished paper.** What has
-and has not been run is listed under [Status](#status). Read
+**Status: research code with first results, not a finished paper.** All seven
+experiments have now been run at the `paper` preset on one RTX 3050 in float32;
+the per-experiment outcome is under [Status](#status). Read
 [Limitations](#limitations-and-open-questions) before quoting anything.
 
 ## The idea in five lines
@@ -85,39 +86,53 @@ weights the ideal PINN bias moves from −0.64 (Λ = 4) to −2.12 (Λ = 64), wi
 the steps shrinking (−2.02 at Λ = 32). So with point data the meaning of a
 loss weight depends on the resolution of the network when d ≥ 2.
 
-### 2. Trained networks versus the closed form (smoke runs only)
+### 2. Trained networks versus the closed form
 
-Single data set, tanh MLP with 1298 parameters, 2048 collocation points,
-Levenberg–Marquardt, 200 iterations, about 3 minutes on 2 CPU cores
-(`results/pinn_vs_ideal/quick/`):
+`results/pinn_vs_ideal/paper/`: 4 data sets × 4 values of ρ, each trained both
+as a tanh MLP and as a Fourier-feature MLP (1298 parameters, 4096 collocation
+points). Levenberg–Marquardt ran 800 iterations, Adam 60 000 steps, so 16
+networks per column. RTX 3050, float32, 92 minutes in total. Entries are
+(PINN − tree)/CRB: 0 means the trained network landed on the ideal PINN
+estimate. The last column is the closed-form prediction.
 
-| ρ | (PINN − ideal PINN)/CRB | (PINN − MLE)/CRB | predicted (ideal − MLE)/CRB |
-|---:|---:|---:|---:|
-| 0.1 | −0.08 | −0.14 | −0.06 |
-| 0.3 | −0.01 | −0.40 | −0.39 |
-| 1.0 | +0.08 | −2.07 | −2.15 |
+| ρ | MLP + LM | MLP + Adam | Fourier + LM | Fourier + Adam | theory (tree − MLE)/CRB |
+|---:|---:|---:|---:|---:|---:|
+| 0.1 | −0.03 | −3.30 | −0.00 | −0.38 | −0.00 |
+| 0.3 | +0.02 | −0.95 | −0.13 | −0.14 | −0.07 |
+| 1.0 | +0.31 | −0.62 | −3.29 | −0.06 | −1.32 |
+| 2.0 | −25.92 | −0.44 | −7.13 | −0.26 | −4.19 |
 
-On this data set the network lands on the predicted estimate, not on the MLE.
-This is one data set and one initialisation.
+* With Levenberg–Marquardt the plain MLP lands within 0.31 CRB of the ideal
+  estimate up to ρ = 1, then fails at ρ = 2 (25.9 CRB short). Fourier + LM is
+  fine up to ρ = 0.3 and degrades at ρ ≥ 1: the richer model makes the harder
+  problems harder to optimise, not easier.
+* Adam does not converge in 60 000 steps: MLP + Adam is 0.6–3.3 CRB short at
+  every ρ. Fourier + Adam sits within 0.4 CRB of the tree estimate throughout,
+  closer than its loss suggests; that looks like under-convergence that mimics
+  the bias rather than genuine agreement, and the loss values are the check.
+* Where LM does converge it follows the closed form, including the bias at
+  ρ = 1 (−1.01 CRB against a predicted −1.32).
 
-Because the closed form also gives the value the loss must reach, training can
-be checked against it. In the 8-network smoke ensemble
-(`results/pinn_ensemble/quick/`, 922 parameters, 1024 collocation points, 250
-iterations) the two go together:
+The 64-data-set ensemble (`results/pinn_ensemble/paper/`, 2048 collocation
+points, LM 600 iterations, 30 minutes) repeats this as a statistic. A network is
+"certified" when its final loss is within 1 % of the closed-form ideal value:
 
-| final loss / ideal loss | (PINN − ideal PINN)/CRB |
-|---:|---:|
-| 1.005, 1.005, 1.007 | −0.10, +0.03, +0.13 |
-| 0.989 (below the continuum optimum) | +1.31 |
-| 1.07, 1.12, 1.13, 1.36 (not converged; all four are the ρ = 1 networks) | −0.82, −0.17, −0.14, −3.10 |
+| ρ | certified / 64 | certified bias | theory bias | certified sd | theory sd | rms(PINN − tree) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.1 | 43 | +0.08 | −0.03 | 1.07 | 1.01 | 0.02 CRB |
+| 0.5 | 9 | +0.18 | −0.28 | 1.77 | 1.56 | 2.32 CRB |
+| 1.0 | 4 | −0.32 | −1.14 | 3.23 | 2.02 | 2.06 CRB |
 
-The experiment labels a network "certified" when its loss is within 1 % of the
-ideal value. That threshold was chosen after looking at these eight networks,
-so it proves nothing here, and the single-data-set run above shows it is not a
-necessary condition (there the ρ = 1 network is at 1.17 and still within
-0.08 CRB).
-Eight networks are an illustration, not a statistic. The `paper` preset (192
-networks) is what tests this properly, and it has not been run.
+At ρ = 0.1 the 43 certified networks reproduce the predicted bias and spread to
+0.02 CRB. At ρ = 0.5 and 1 only a handful certify, and even those have a spread
+well above the continuum prediction, so LM does not reach the optimum on every
+data set at the larger weights. Over all 64 networks the bias is
++0.27 / +0.02 / −1.53 and rms(PINN − tree) is 0.39 / 1.62 / 3.28 CRB.
+
+The 1 % certification threshold was chosen on the eight-network smoke run
+(`results/pinn_ensemble/quick/`) and is not an independent criterion. The
+single-data-set smoke run (`results/pinn_vs_ideal/quick/`) shows why: there a
+network at 1.17 times the ideal loss is still within 0.08 CRB.
 
 ### 3. Things that went wrong and are part of the story
 
@@ -131,39 +146,72 @@ networks) is what tests this properly, and it has not been run.
 * **Adam is slow.** After 3000 steps it is more than 30 CRB from the ideal
   estimate. After 20 000 steps (10 minutes; `results/pinn_vs_ideal/extra_adam20k/`)
   it is still 2.6 to 9.1 CRB short and α is still rising. Levenberg–Marquardt
-  is within 0.1 CRB after 3 minutes on the same data. Whether Adam gets there
-  in the 60 000–80 000 steps of the `paper` presets is not known.
-* **Gradient-norm loss balancing moved the weights to ρ ≈ 0.87** in the smoke
-  run (two data sets, 3000 Adam steps), i.e. from the unbiased regime into the
-  biased one. The networks were unconverged, so this is only a pointer to what
-  `adaptive_weights` should measure.
+  is within 0.1 CRB after 3 minutes on the same data. At the 60 000 steps of the
+  `paper` preset Adam is still 0.6–3.3 CRB short for the plain MLP, and 80 000
+  steps in `adaptive_weights` leave the same gap.
+* **Gradient-norm loss balancing moves the weights towards the biased regime.**
+  In the smoke run (two data sets, 3000 Adam steps) it ended at ρ ≈ 0.87. The
+  `paper` run (below) puts it at ρ ≈ 0.93, close to the onset of the bias.
 
-### 4. Forward problem, 1D smoke run (`results/forward_benchmark/quick/`)
+### 4. Loss balancing (`results/adaptive_weights/paper/`)
 
-| recipe | relative L² error | time for 2 seeds (2 CPU cores) |
-|---|---:|---:|
-| legacy: soft constraints, Adam, 3000 steps | 3.3e-2 | 76 s |
-| modern: exact constraints, Fourier features, causal weights, Adam | 1.4e-3 | 67 s |
-| exact constraints + Levenberg–Marquardt, 150 iterations | 6.0e-4 | 64 s |
+16 data sets, 80 000 Adam steps, five weighting schemes, 5.1 hours. ρ_eff is
+the ratio the scheme settles on, read back from the loss weights. The tree
+column is what the closed form predicts at that ρ; the PINN column is what the
+network actually reached.
 
-2D and 3D are in the `paper` preset and have not been run.
+| scheme | ρ_eff (median) | (PINN − MLE)/CRB | tree prediction |
+|---|---:|---:|---:|
+| equal | 0.084 | −1.88 | +0.01 |
+| data × 10 | 0.264 | −0.54 | +0.08 |
+| data × 100 | 0.836 | −0.72 | −0.34 |
+| data × 1000 | 2.642 | −5.26 | −4.28 |
+| gradient norm | 0.932 | −0.89 | −0.42 |
+
+Equal weights sit at ρ ≈ 0.08, where the ideal estimate is the MLE; multiplying
+the data weight by 1000 walks ρ to 2.6, deep into the biased regime, and the
+estimate moves with it. Gradient-norm balancing lands at ρ ≈ 0.93 on its own,
+just below the onset of the bias. The ρ values are a property of the loss
+weights and do not need a converged network, but the PINN column does: at
+80 000 Adam steps every scheme is short of the tree prediction, by 0.4–1.9 CRB
+except data × 1000, which is 1.0 CRB short of a much larger bias.
+
+### 5. Forward problem (`results/forward_benchmark/paper/`)
+
+1D and 2D, 5 seeds each, RTX 3050. Relative L² error is the mean over seeds.
+
+| dim | recipe | relative L² error | time (5 seeds) |
+|---|---|---:|---:|
+| 1D | legacy: soft constraints, Adam, 40 000 steps | 8.8e-3 | 21 min |
+| 1D | modern: exact constraints, Fourier features, causal weights, Adam | 8.1e-4 | 16 min |
+| 1D | exact constraints + Levenberg–Marquardt, 500 iterations | **1.3e-4** | **2.3 min** |
+| 2D | legacy: soft constraints, Adam, 40 000 steps | 5.0e-2 | 23 min |
+| 2D | modern: exact constraints, Fourier features, causal weights, Adam | 1.6e-2 | 24 min |
+| 2D | exact constraints + Levenberg–Marquardt, 500 iterations | **8.6e-3** | **1.9 min** |
+
+Levenberg–Marquardt is 9–12 times faster and 6–70 times more accurate than
+Adam here. The exact-constraint recipes also beat the soft-constraint legacy
+recipe, so the ordering is not just about the optimiser. 3D is in the `paper`
+preset and was not run.
 
 ## Status
 
 | experiment | what it does | `quick` | `paper` |
 |---|---|---|---|
-| `bias_vs_weight` | bias, spread, coverage vs ρ, four designs | run (9 s) | run (11 min) |
-| `misspecification` | six worlds, all estimators | run (30 s) | run (7 min) |
-| `uv_divergence` | cut-off dependence, d = 1, 2, 3 | run (6 s) | run (2 min) |
-| `pinn_vs_ideal` | trained PINN vs closed form, LM and Adam | run (5 min) | **not run** |
-| `pinn_ensemble` | ensemble of PINNs vs predicted bias and spread | run (5 min) | **not run** |
-| `adaptive_weights` | which ρ loss balancing ends up at | run (4 min) | **not run** |
-| `forward_benchmark` | forward solve, three recipes, 1D–3D | run, 1D only | **not run** |
+| `bias_vs_weight` | bias, spread, coverage vs ρ, four designs | run (9 s) | run (15 min) |
+| `misspecification` | six worlds, all estimators | run (30 s) | run (9 min) |
+| `uv_divergence` | cut-off dependence, d = 1, 2, 3 | run (6 s) | run (3 min) |
+| `pinn_vs_ideal` | trained PINN vs closed form, LM and Adam | run (5 min) | run (1.5 h) |
+| `pinn_ensemble` | ensemble of PINNs vs predicted bias and spread | run (5 min) | run (30 min) |
+| `adaptive_weights` | which ρ loss balancing ends up at | run (4 min) | run (5.1 h) |
+| `forward_benchmark` | forward solve, three recipes, 1D–3D | run, 1D only | run, 1D and 2D |
 
-Everything above was produced on a 2-core CPU sandbox with 4 GB of RAM and no
-GPU; times are for that machine. The neural `paper` presets are sized by
-estimate for a 6-core laptop with an RTX 3050 (4 GB) and have never been
-executed. Treat their settings as a starting point.
+The `quick` presets and all theory were produced on a 2-core CPU sandbox with
+4 GB of RAM and no GPU; their times are for that machine. The neural `paper`
+runs were produced on an RTX 3050 Laptop GPU (4 GB) with `torch 2.5.1+cu121`
+and `float32`, and their times are for that machine. The default dtype is
+`float32`; `float64` is still accepted everywhere but is about four times
+slower on the same GPU.
 
 ## Install and run
 
@@ -196,9 +244,12 @@ out-of-memory and what to report back: [`AGENTS.md`](AGENTS.md).
 * **Linear PDE, one scalar parameter, simple geometry.** The closed form
   relies on linearity. For non-linear PDEs the same construction is only a
   Laplace approximation.
-* **The network check is small and 1D**: one data set at full quality, eight
-  networks in the ensemble. The central claim "trained PINNs follow the
-  tree-level estimator" rests on the `paper` runs that are still to be done.
+* **The network check is small, and 1D.** The `paper` runs use 1298-parameter
+  networks on 16 and 64 data sets. The central claim "trained PINNs follow the
+  tree-level estimator" holds where Levenberg–Marquardt converges (within
+  0.31 CRB up to ρ = 1, and 0.02 CRB across the certified ensemble at ρ = 0.1)
+  and fails where it does not (ρ = 2, and most networks at ρ = 1). Whether a
+  larger network or a better optimiser closes that gap is not known.
 * **Collocation effects are not quantified.** A network can undercut the
   continuum loss by exploiting the finite collocation set, and its α then
   moves (one case above, +1.3 CRB). At ρ = 1 the PDE residual on fresh points

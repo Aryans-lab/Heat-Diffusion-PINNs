@@ -142,12 +142,14 @@ Derived, and verified numerically by independent computations in `tests/`:
 
 1. (3)–(5) and the conversion (1) between loss weights and β.
 
-Observed with trained networks, on smoke runs only:
+Observed with trained networks:
 
-2. A small network trained with Levenberg–Marquardt reaches α̂_tree to within
-   0.1 CRB at ρ = 0.1, 0.3 and 1 on one data set (`pinn_vs_ideal`, quick
-   preset). The ensemble version of this test (`pinn_ensemble`, paper preset)
-   has not been run.
+2. A 1 298-parameter network trained with Levenberg–Marquardt reaches
+   α̂_tree to within 0.31 CRB at ρ = 0.1, 0.3 and 1 on four data sets
+   (`pinn_vs_ideal`, paper preset) and fails at ρ = 2. In the 64-data-set
+   ensemble (`pinn_ensemble`, paper preset) the 43 networks whose loss is
+   within 1 % of the ideal value at ρ = 0.1 reproduce the predicted bias and
+   spread to 0.02 CRB; at ρ = 0.5 and 1 only 9 and 4 networks certify.
 
 Empirical findings from the experiments (see `results/`):
 

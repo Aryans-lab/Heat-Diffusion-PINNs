@@ -22,14 +22,15 @@
   ],
   "init_seed": 0
  },
- "seconds": 262.2386517524719,
+ "seconds": 406.9023163318634,
  "environment": {
-  "python": "3.11.2",
-  "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
-  "numpy": "2.4.6",
-  "time": "2026-11-13 14:50:01",
-  "torch": "2.15.0+cu132",
+  "python": "3.12.4",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "numpy": "2.0.1",
+  "time": "2026-11-28 20:05:18",
+  "torch": "2.11.0+cpu",
   "cuda": false,
-  "git": "7a2db1a"
+  "git": "063ec36",
+  "git_dirty": true
  }
 }

@@ -1,0 +1,35 @@
+{
+ "experiment": "forward_benchmark",
+ "preset": "paper",
+ "config": {
+  "alpha0": 0.1,
+  "dims": [
+   1,
+   2
+  ],
+  "n_seeds": 5,
+  "recipes": [
+   "legacy",
+   "modern",
+   "lm"
+  ],
+  "width": 32,
+  "depth": 3,
+  "n_colloc": 4096,
+  "adam_steps": 40000,
+  "lm_iters": 500,
+  "group_size": 5
+ },
+ "seconds": 5315.191692352295,
+ "environment": {
+  "python": "3.12.4",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "numpy": "2.5.5",
+  "time": "2026-11-29 12:23:44",
+  "torch": "2.5.1+cu121",
+  "cuda": true,
+  "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
+  "git": "063ec36",
+  "git_dirty": true
+ }
+}

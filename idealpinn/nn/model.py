@@ -43,7 +43,7 @@ class NetSpec:
         if self.fourier_features > 0 and self.B is None:
             g = torch.Generator().manual_seed(self.feature_seed)
             self.B = self.fourier_scale * torch.randn(self.fourier_features, self.in_dim,
-                                                      generator=g, dtype=torch.float64)
+                                                      generator=g, dtype=torch.float32)
 
     # ------------------------------------------------------------ bookkeeping
     @property
@@ -81,16 +81,16 @@ class NetSpec:
         return layers
 
 
-def init_params(spec: NetSpec, n_ens: int, seed: int = 0, dtype=torch.float64,
+def init_params(spec: NetSpec, n_ens: int, seed: int = 0, dtype=torch.float32,
                 device: str | torch.device = "cpu") -> torch.Tensor:
     """Glorot-normal initialisation of ``n_ens`` independent networks -> (n_ens, P)."""
     g = torch.Generator().manual_seed(seed)
     chunks = []
     for out, inp in spec.layer_sizes:
         std = math.sqrt(2.0 / (inp + out))
-        W = std * torch.randn(n_ens, out, inp, generator=g, dtype=torch.float64)
+        W = std * torch.randn(n_ens, out, inp, generator=g, dtype=torch.float32)
         if spec.rwf:
-            s = spec.rwf_mean + spec.rwf_std * torch.randn(n_ens, out, generator=g, dtype=torch.float64)
+            s = spec.rwf_mean + spec.rwf_std * torch.randn(n_ens, out, generator=g, dtype=torch.float32)
             W = W / torch.exp(s)[:, :, None]
             chunks += [W.reshape(n_ens, -1), s]
         else:
