@@ -23,18 +23,19 @@
   "init_seed": 0,
   "alpha_warmup": 40,
   "certify_tol": 0.01,
-  "theory_experiments": 4000
+  "theory_experiments": 4000,
+  "resample_every": 1
  },
- "seconds": 1821.187906742096,
+ "seconds": 1749.4554376602173,
  "environment": {
   "python": "3.12.4",
   "platform": "Windows-11-10.0.26300-SP0",
   "numpy": "2.5.5",
-  "time": "2026-11-29 10:48:37",
+  "time": "2026-11-30 16:12:43",
   "torch": "2.5.1+cu121",
   "cuda": true,
   "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
-  "git": "063ec36",
+  "git": "eb4dafb",
   "git_dirty": true
  }
 }

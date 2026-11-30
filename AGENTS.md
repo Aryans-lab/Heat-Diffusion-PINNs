@@ -77,20 +77,15 @@ Times on an RTX 3050 Laptop (4 GB), float32: `pinn_vs_ideal` 1.5 h,
 `pinn_ensemble` 30 min, `adaptive_weights` 5.1 h, `forward_benchmark` 1.5 h
 (1D and 2D). Every run prints progress with elapsed seconds.
 
-**To do now: rerun the first two.** Their committed `paper` results were made
-with a fixed collocation set and are over-fitted at ρ ≥ 0.5 (README, section
-2). The presets now draw new points at every Levenberg–Marquardt iteration
-(`resample_every=1`) and `pinn_vs_ideal` uses a 150-iteration α warm-up. The
-other two neural experiments do not need a rerun.
-
-```bash
-git pull
-python -m pytest -q                                   # expect: 18 passed
-python -m idealpinn run pinn_vs_ideal --preset paper
-python -m idealpinn run pinn_ensemble --preset paper
-```
-
-Do not pass `--set resample_every=0`; that reproduces the over-fitted run.
+**The rerun is done.** The committed `paper` results of the first two were made
+with a fixed collocation set and were over-fitted at ρ ≥ 0.5 (README, section
+2). Both were rerun with the presets that draw new points at every
+Levenberg–Marquardt iteration (`resample_every=1`), `pinn_vs_ideal` with a
+150-iteration α warm-up: `pinn_vs_ideal` 4 997 s, `pinn_ensemble` 1 749 s on
+`eb4dafb`. In the ensemble the estimate now tracks the closed-form estimate
+data set by data set (correlation 1.00; rms 0.05 / 0.07 / 0.26 CRB at
+ρ = 0.1 / 0.5 / 1). Do not pass `--set resample_every=0`; that reproduces the
+over-fitted run.
 
 `python -m idealpinn all` skips experiments that already have a
 `run_info.json` (including the shipped reference results); `--force` reruns

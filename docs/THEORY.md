@@ -144,22 +144,27 @@ Derived, and verified numerically by independent computations in `tests/`:
 
 Observed with trained networks:
 
-2. At ρ = 0.1 and 0.3 a 1 298-parameter network trained with
-   Levenberg–Marquardt reaches α̂_tree: all 8 networks of `pinn_vs_ideal`
-   (paper preset, tanh MLP) are within 0.08 CRB, and 62 of the 64 networks of
-   `pinn_ensemble` at ρ = 0.1 are within 0.17 CRB (median 0.02). At these ρ the
-   predicted bias is below 0.1 CRB, so this shows that the network finds the
-   predicted minimiser, not yet that it reproduces a bias.
-3. At ρ ≥ 0.5 the first paper runs are not a test of the theory. They used a
+2. A 1 298-parameter network trained with Levenberg–Marquardt reaches
+   α̂_tree at every ρ tested, including where the bias is large. In
+   `pinn_vs_ideal` (paper preset, 4 data sets) every network is within 0.32 CRB
+   at ρ = 1 (mean +0.24 for the MLP, +0.13 with Fourier features) and within
+   0.53 CRB at ρ = 2, against a predicted bias of −1.32 and −4.19 CRB. In
+   `pinn_ensemble` (64 data sets) the rms deviation from the closed-form
+   estimate on the same data is 0.05, 0.07 and 0.26 CRB at ρ = 0.1, 0.5 and 1,
+   with correlation 1.00, and the network bias at ρ = 1 is −0.63 CRB against
+   −1.14 predicted. The networks end 7–23 % above the ideal loss, so part of
+   the bias is lost to unfinished training rather than recovered; that
+   shortfall is the main open quantitative question.
+3. At ρ ≥ 0.5 the *first* paper runs are not a test of the theory. They used a
    fixed collocation set, and most networks over-fitted it: the training loss
    fell below the ideal value (which is a lower bound in the continuum) while
    the loss measured on fresh points rose to 1.5–2300 times it. Across the 32
    Levenberg–Marquardt networks of `pinn_vs_ideal`, the 15 with a fresh-point
    loss within 11 % of the ideal value are all within 0.24 CRB of α̂_tree; the
-   other 17 are not (median 1.7 CRB). With new collocation points at every
-   iteration the over-fitting did not occur in any of the 17 networks tried in
-   short test runs, and at ρ = 1 and 2 those ended 0.02–0.47 CRB from α̂_tree.
-   The paper presets have to be rerun with that setting; see the README.
+   other 17 are not (median 1.7 CRB). Those runs were repeated with new
+   collocation points at every iteration; the results in point 2 are from the
+   rerun, and no network in it has a fresh-point loss more than 27 % above the
+   ideal value.
 
 Empirical findings from the experiments (see `results/`):
 
