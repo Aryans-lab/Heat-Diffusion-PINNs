@@ -151,10 +151,14 @@ Observed with trained networks:
    0.53 CRB at ρ = 2, against a predicted bias of −1.32 and −4.19 CRB. In
    `pinn_ensemble` (64 data sets) the rms deviation from the closed-form
    estimate on the same data is 0.05, 0.07 and 0.26 CRB at ρ = 0.1, 0.5 and 1,
-   with correlation 1.00, and the network bias at ρ = 1 is −0.63 CRB against
-   −1.14 predicted. The networks end 7–23 % above the ideal loss, so part of
-   the bias is lost to unfinished training rather than recovered; that
-   shortfall is the main open quantitative question.
+   with correlation 1.00. Relative to the MLE on the same data the network
+   moves by −0.89 ± 0.22 CRB at ρ = 1 where the closed form moves by
+   −1.14 ± 0.22, and a straight-line fit of one against the other over the 64
+   data sets has slope 1.02. The difference is a constant offset of
+   +0.247 ± 0.011 CRB (+0.059 ± 0.004 at ρ = 0.5), towards the MLE, with the
+   loss 7–27 % above the ideal value. The offset does not change between
+   iteration 300 and 800 and is half as large with Fourier features. Whether
+   it is a limit of the network size is the main open quantitative question.
 3. At ρ ≥ 0.5 the *first* paper runs are not a test of the theory. They used a
    fixed collocation set, and most networks over-fitted it: the training loss
    fell below the ideal value (which is a lower bound in the continuum) while

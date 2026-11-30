@@ -148,21 +148,35 @@ def plot(out) -> None:
         ax.set_xlabel(f"{lab}:  $(\\hat\\alpha-\\alpha_0)/$CRB")
         ax.set_ylabel("trained PINN:  $(\\hat\\alpha-\\alpha_0)/$CRB")
     axes[0].legend(fontsize=7)
+    # Third panel: the shift away from the MLE on the *same* data sets.  The sampling
+    # fluctuation of this particular set of data sets cancels in the difference, so the
+    # network, the closed form and the expectation over data sets can be compared directly.
     S = r["summary"]
-    x = [s["rho"] for s in S]
-    g = lambda s, k: s.get("cert_" + k, np.nan)
-    axes[2].errorbar(x, [s["pinn_bias"] for s in S], yerr=[s["pinn_bias_err"] for s in S], fmt="o",
-                     color=COLORS["pinn"], label="all PINNs: bias")
-    axes[2].errorbar(x, [g(s, "pinn_bias") for s in S], yerr=[g(s, "pinn_bias_err") for s in S], fmt="o",
-                     mfc="none", color=COLORS["pinn"], label="certified PINNs: bias")
-    axes[2].plot(x, [s["theory_bias"] for s in S], "-", color=COLORS["tree"], label="exact theory: bias")
-    axes[2].plot(x, [s["pinn_sd"] for s in S], "s", color=COLORS["adam"], label="all PINNs: std. dev.")
-    axes[2].plot(x, [g(s, "pinn_sd") for s in S], "s", mfc="none", color=COLORS["adam"],
-                 label="certified PINNs: std. dev.")
-    axes[2].plot(x, [s["theory_sd"] for s in S], "--", color=COLORS["oneloop"], label="exact theory: std. dev.")
+    x = np.array([s["rho"] for s in S])
+    th = r["theory"]
+    sem = lambda v: v.std(ddof=1) / np.sqrt(v.size)
+    shift = {"pinn": [], "tree": []}
+    sd = {"pinn": [], "tree": []}
+    for rv in x:
+        m = rho == rv
+        for k, v in (("pinn", pinn), ("tree", tree)):
+            d = (v[m] - mle[m]) / crb
+            shift[k].append((d.mean(), sem(d)))
+            sd[k].append(v[m].std(ddof=1) / crb)
+    axes[2].plot(x, [th[f"tree@{rv:g}"]["bias"] - th["mle"]["bias"] for rv in x], "-", color=COLORS["tree"],
+                 label="shift from MLE: expectation (theory)")
+    for k, dx, kw, lab in (("tree", 0.96, dict(mfc="none"), "closed form, same data"),
+                           ("pinn", 1.04, dict(), "trained PINNs")):
+        y, e = np.array(shift[k]).T
+        axes[2].errorbar(x * dx, y, yerr=e, fmt="o", color=COLORS["pinn"], capsize=2,
+                         label=f"shift from MLE: {lab}", **kw)
+    axes[2].plot(x, [s["theory_sd"] for s in S], "--", color=COLORS["oneloop"], label="std. dev.: expectation (theory)")
+    axes[2].plot(x * 0.96, sd["tree"], "s", mfc="none", color=COLORS["adam"], label="std. dev.: closed form, same data")
+    axes[2].plot(x * 1.04, sd["pinn"], "s", color=COLORS["adam"], label="std. dev.: trained PINNs")
+    axes[2].axhline(0.0, color=COLORS["grey"], lw=0.6)
     axes[2].set_xscale("log")
     axes[2].set_xlabel("$\\rho$")
     axes[2].set_ylabel("units of CRB")
-    axes[2].legend(fontsize=7)
+    axes[2].legend(fontsize=6.5)
     fig.savefig(out / "pinn_ensemble.png")
     plt.close(fig)
