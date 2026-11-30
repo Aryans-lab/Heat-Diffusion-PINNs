@@ -13,8 +13,10 @@ torch.set_num_threads(2)
 @pytest.mark.parametrize("fourier,rwf", [(0, False), (8, True)])
 def test_forward_jet_matches_autograd(fourier, rwf):
     spec = NetSpec(in_dim=3, width=10, depth=2, fourier_features=fourier, rwf=rwf)
-    p = init_params(spec, 1, 0, torch.float32, "cpu")[0]
-    z = torch.rand(5, 3, dtype=torch.float32)
+    # float64 and a fixed seed: this checks the derivative formulas, not single-precision
+    # rounding (with unseeded float32 inputs the 1e-9 bound failed in some runs)
+    p = init_params(spec, 1, 0, torch.float64, "cpu")[0]
+    z = torch.rand(5, 3, dtype=torch.float64, generator=torch.Generator().manual_seed(0))
     u, du, d2u = forward_jet(spec, p, z)
     f = lambda zz: forward_jet(spec, p, zz[None])[0][0]
     for i in range(5):
@@ -57,7 +59,10 @@ def test_gauss_newton_system_is_consistent_with_the_loss():
 @pytest.mark.slow
 def test_lm_solves_the_forward_problem():
     p = HeatBox(dim=1, n_modes=32)
-    pinn = HeatPINN(p, NetSpec(in_dim=2, width=16, depth=2), n_colloc=512, device="cpu")
+    # float64: this checks the optimiser, and how far the loss falls in 120 iterations
+    # depends on rounding in single precision (it missed the bound on one CPU build)
+    pinn = HeatPINN(p, NetSpec(in_dim=2, width=16, depth=2), n_colloc=512, device="cpu",
+                    dtype=torch.float64)
     args = pinn.pack(1, alpha=0.1)
     P, info = lm_fit(pinn.system, pinn.loss, pinn.init(1, 0), args, n_iter=120)
     assert info["loss"][-1].max() < 1e-3 * info["loss"][0].min()
@@ -71,3 +76,21 @@ def test_adam_reduces_the_loss():
     args = pinn.pack(2, alpha=0.1)
     P, hist = adam_fit(pinn, pinn.init(2, 0), args, AdamConfig(steps=500, lr=5e-3, warmup=50, log_every=50))
     assert (hist["terms"][-1] < 0.5 * hist["terms"][0]).all()
+
+
+def test_lm_refresh_redraws_the_collocation_points():
+    p = HeatBox(dim=1, n_modes=32)
+    pinn = HeatPINN(p, NetSpec(in_dim=2, width=8, depth=2), n_colloc=64, device="cpu")
+    args = pinn.pack(1, alpha=0.1)
+    seen = []
+
+    def refresh(it):
+        pinn.resample(100 + it)
+        seen.append((it, pinn.Zc.clone()))
+
+    P, info = lm_fit(pinn.system, pinn.loss, pinn.init(1, 0), args, n_iter=40, refresh=refresh,
+                     refresh_every=10)
+    assert [it for it, _ in seen] == [10, 20, 30]                 # not after the last iteration
+    assert not torch.equal(seen[0][1], seen[1][1])
+    assert info["loss"].shape[0] == 41 and torch.isfinite(info["loss"]).all()
+    assert info["loss"][-1].max() < 0.5 * info["loss"][0].min()

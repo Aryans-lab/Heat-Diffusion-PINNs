@@ -60,7 +60,7 @@ def member_layout(n_datasets: int, ratios) -> tuple[np.ndarray, np.ndarray]:
 
 
 def lm_in_groups(pinn: HeatPINN, P0: torch.Tensor, args: tuple, n_iter: int, group_size: int,
-                 verbose: bool = True, alpha_warmup: int = 0
+                 verbose: bool = True, alpha_warmup: int = 0, resample_every: int = 0
                  ) -> tuple[torch.Tensor, np.ndarray, np.ndarray, float]:
     """Run Levenberg-Marquardt on sub-groups of the ensemble to bound memory.
 
@@ -68,6 +68,13 @@ def lm_in_groups(pinn: HeatPINN, P0: torch.Tensor, args: tuple, n_iter: int, gro
     value.  A randomly initialised network has u_t ~ 0, so the residual is
     proportional to alpha and the optimiser would otherwise drive alpha towards
     zero before the field has formed (a spurious attractor).
+
+    ``resample_every`` > 0 draws a new collocation set every that many iterations
+    (the same sequence of sets for every group).  With a fixed set a flexible
+    network can push the residual below the value the exact minimiser has, by
+    satisfying the PDE at the training points only; the loss then falls below the
+    ideal value and the estimate moves away from it.  The recorded loss history is
+    then the loss on the current set.
 
     Returns parameters, loss history (iters+1, E), alpha trajectory (iters+1, E) and wall time.
     """
@@ -77,7 +84,10 @@ def lm_in_groups(pinn: HeatPINN, P0: torch.Tensor, args: tuple, n_iter: int, gro
         frozen = torch.zeros(P0.shape[1], dtype=torch.bool, device=P0.device)
         frozen[-1] = True
     P_out, loss_h, alpha_h, wall = [], [], [], 0.0
+    refresh = (lambda it: pinn.resample(5000 + it)) if resample_every > 0 else None
     for s in range(0, E, group_size):
+        if refresh is not None:
+            pinn.resample(pinn.seed)                          # every group starts from the same set
         sl = slice(s, min(s + group_size, E))
         traj = [pinn.alpha_of(P0[sl]).cpu().numpy().copy()] if pinn.learn_alpha else []
         cb = (lambda it, p, l: traj.append(pinn.alpha_of(p).cpu().numpy().copy())) if pinn.learn_alpha else None
@@ -85,7 +95,8 @@ def lm_in_groups(pinn: HeatPINN, P0: torch.Tensor, args: tuple, n_iter: int, gro
             print(f"  LM group {s // group_size + 1}/{(E + group_size - 1) // group_size} "
                   f"({sl.stop - sl.start} networks, {pinn.n_params} parameters each)", flush=True)
         P, info = lm_fit(pinn.system, pinn.loss, P0[sl], tuple(a[sl] for a in args), n_iter=n_iter,
-                         callback=cb, verbose=verbose, frozen=frozen, freeze_iters=alpha_warmup)
+                         callback=cb, verbose=verbose, frozen=frozen, freeze_iters=alpha_warmup,
+                         refresh=refresh, refresh_every=resample_every)
         H = info["loss"].numpy()
         pad = n_iter + 1 - H.shape[0]
         if pad > 0:                                           # early convergence: hold last value
@@ -118,3 +129,20 @@ def dense_residual(pinn: HeatPINN, P: torch.Tensor, args: tuple, n_points: int =
     for k, v in state.items():
         setattr(pinn, k, v)
     return np.concatenate(out)
+
+
+def fresh_point_loss(pinn: HeatPINN, P: torch.Tensor, args: tuple, n_points: int = 16384,
+                     seed: int = 777) -> dict:
+    """Weighted loss of every member with the PDE residual measured on fresh points.
+
+    This estimates the continuum loss, which no function can bring below the ideal
+    (closed-form) value.  The training-point loss has no such bound.
+    """
+    terms = [v.cpu().numpy() for v in pinn.term_losses(P, args[0], args[1])]
+    w = (args[2] ** 2).cpu().numpy()                          # (E, n_terms)
+    i_res = pinn.term_names.index("res")
+    dense = dense_residual(pinn, P, args, n_points, seed)
+    train = sum(w[:, k] * terms[k] for k in range(len(terms)))
+    fresh = train + w[:, i_res] * (dense - terms[i_res])
+    return dict(train=train, fresh=fresh, mse_res_train=terms[i_res], mse_res_fresh=dense,
+                mse_data=terms[pinn.term_names.index("data")] if "data" in pinn.term_names else None)

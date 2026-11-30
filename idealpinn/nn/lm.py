@@ -22,7 +22,8 @@ def lm_fit(system_fn: Callable, loss_fn: Callable, p0: torch.Tensor, args: tuple
            n_iter: int = 300, mu0: float = 1e-2, mu_min: float = 1e-14, mu_max: float = 1e10,
            tol: float = 1e-12, patience: int = 8, callback: Callable | None = None,
            verbose: bool = False, frozen: torch.Tensor | None = None,
-           freeze_iters: int = 0) -> tuple[torch.Tensor, dict]:
+           freeze_iters: int = 0, refresh: Callable[[int], None] | None = None,
+           refresh_every: int = 0) -> tuple[torch.Tensor, dict]:
     """Minimise a sum of squares independently for every ensemble member.
 
     Parameters
@@ -36,6 +37,11 @@ def lm_fit(system_fn: Callable, loss_fn: Callable, p0: torch.Tensor, args: tuple
     frozen, freeze_iters : boolean mask (P,) of parameters held fixed during the
         first ``freeze_iters`` iterations (used to warm up the field before the
         PDE parameter is released).
+    refresh, refresh_every : every ``refresh_every`` iterations ``refresh(iteration)``
+        is called and the system is rebuilt.  Used to draw new collocation points, so
+        that the network cannot drive the residual to zero on one fixed point set
+        while violating the PDE in between (collocation over-fitting).  With a
+        refresh the run always uses all ``n_iter`` iterations.
 
     Returns
     -------
@@ -85,13 +91,19 @@ def lm_fit(system_fn: Callable, loss_fn: Callable, p0: torch.Tensor, args: tuple
             done = torch.zeros_like(done)
         mu = mu.clamp(mu_min, mu_max)
         release = frozen is not None and it == freeze_iters
-        if accept.any() or release:
+        renew = refresh is not None and refresh_every > 0 and it % refresh_every == 0 and it < n_iter
+        if accept.any() or release or renew:
             p = torch.where(accept[:, None], p_new, p)
+            if renew:
+                refresh(it)                               # new points: same parameters, new loss
             loss, A, g = system(p, it + 1)
         if release:                                       # new problem: restart damping and stalls
             mu = torch.full_like(mu, mu0)
             stall = torch.zeros_like(stall)
             done = torch.zeros_like(done)
+        if renew:                                         # a stall on the old points says nothing
+            stall = torch.zeros_like(stall)               # about the new ones; the damping is kept,
+            done = torch.zeros_like(done)                 # it follows the curvature, not the points
         hist.append(loss.detach().cpu())
         if callback is not None:
             callback(it, p, loss)

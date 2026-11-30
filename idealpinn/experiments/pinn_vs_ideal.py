@@ -15,19 +15,25 @@ import torch
 
 from ..nn import AdamConfig, HeatPINN, Weights, adam_fit
 from ..utils import COLORS, load_json, save_json, set_style
-from ._neural import (dense_residual, exact_reference, inverse_setup, lm_in_groups, member_layout,
+from ._neural import (exact_reference, fresh_point_loss, inverse_setup, lm_in_groups, member_layout,
                       net_spec)
 
 PRESETS = {
     "quick": dict(alpha0=0.1, sigma=0.02, n_space=5, n_time=20, n_datasets=1, seed=3, n_modes=128,
                   rhos=[0.1, 0.3, 1.0], width=24, depth=3, n_colloc=2048, alpha_init=0.05,
                   archs=["mlp"], lm_iters=200, adam_steps=3000, adam_lr=2e-3, group_size=8,
-                  init_seed=0, alpha_warmup=40),
+                  init_seed=0, alpha_warmup=40, resample_every=1),
     "paper": dict(alpha0=0.1, sigma=0.02, n_space=5, n_time=20, n_datasets=4, seed=3, n_modes=160,
                   rhos=[0.1, 0.3, 1.0, 2.0], width=24, depth=3, n_colloc=4096, alpha_init=0.05,
                   archs=["mlp", "fourier"], lm_iters=800, adam_steps=60000, adam_lr=2e-3,
-                  group_size=8, init_seed=0, alpha_warmup=40),
+                  group_size=8, init_seed=0, alpha_warmup=150, resample_every=1),
 }
+# alpha_warmup: 40 iterations were not enough at rho = 2 (2 of 4 MLP networks ended at
+# alpha = 0 in the first paper run); with 150 the same two networks reach the ideal estimate.
+# resample_every: Levenberg-Marquardt draws new collocation points every that many iterations
+# (0 = one fixed set).  With a fixed set the networks over-fit it at rho >= 0.3: the training
+# loss falls below the ideal value, the residual on fresh points is 10^2-10^4 times larger,
+# and the estimate leaves the ideal one (see README, "What went wrong with fixed points").
 
 
 def run(cfg: dict, out) -> dict:
@@ -47,23 +53,28 @@ def run(cfg: dict, out) -> dict:
         P0 = pinn.init(E, cfg["init_seed"])
         print(f"[pinn_vs_ideal] arch={arch}  device={pinn.device}  networks={E}")
 
+        ideal = result["ideal_loss"]
         P, loss_h, alpha_h, wall = lm_in_groups(pinn, P0, args, cfg["lm_iters"], cfg["group_size"],
-                                            alpha_warmup=cfg["alpha_warmup"])
-        terms = [v.cpu().numpy() for v in pinn.term_losses(P, args[0], args[1])]
+                                            alpha_warmup=cfg["alpha_warmup"],
+                                            resample_every=cfg.get("resample_every", 0))
+        fl = fresh_point_loss(pinn, P, args)
         result["runs"][f"{arch}/lm"] = dict(
             alpha=alpha_h, loss=loss_h, seconds=wall, final_alpha=alpha_h[-1],
-            mse_data=terms[0], mse_res=terms[1], mse_res_dense=dense_residual(pinn, P, args))
+            mse_data=fl["mse_data"], mse_res=fl["mse_res_train"], mse_res_dense=fl["mse_res_fresh"],
+            loss_ratio_train=fl["train"] / ideal, loss_ratio_fresh=fl["fresh"] / ideal)
 
         if cfg["adam_steps"] > 0:
             traj, steps = [], []
             acfg = AdamConfig(steps=cfg["adam_steps"], lr=cfg["adam_lr"],
                               decay_steps=max(cfg["adam_steps"] // 10, 1), log_every=max(cfg["adam_steps"] // 300, 1))
             cb = lambda step, p, L: (traj.append(pinn.alpha_of(p).cpu().numpy().copy()), steps.append(step))
+            pinn.resample(pinn.seed)                          # Adam: the original fixed point set
             P, hist = adam_fit(pinn, P0, args, acfg, callback=cb, verbose=True)
-            terms = [v.cpu().numpy() for v in pinn.term_losses(P, args[0], args[1])]
+            fl = fresh_point_loss(pinn, P, args)
             result["runs"][f"{arch}/adam"] = dict(
                 alpha=np.stack(traj), steps=steps, seconds=hist["time"][-1], final_alpha=traj[-1],
-                mse_data=terms[0], mse_res=terms[1], mse_res_dense=dense_residual(pinn, P, args))
+                mse_data=fl["mse_data"], mse_res=fl["mse_res_train"], mse_res_dense=fl["mse_res_fresh"],
+                loss_ratio_train=fl["train"] / ideal, loss_ratio_fresh=fl["fresh"] / ideal)
 
         for name, r in result["runs"].items():
             if not name.startswith(arch):
@@ -73,8 +84,12 @@ def run(cfg: dict, out) -> dict:
             for rho in cfg["rhos"]:
                 m = result["rho"] == rho
                 print(f"    {name:14s} rho={rho:<4g}: (PINN - tree)/CRB = {dev_tree[m].mean():+.2f}"
+                      f" (largest |.| = {np.abs(dev_tree[m]).max():.2f})"
                       f"   (PINN - MLE)/CRB = {dev_mle[m].mean():+.2f}"
-                      f"   theory (tree - MLE)/CRB = {((result['tree'] - result['mle'])[m] / s['crb']).mean():+.2f}")
+                      f"   theory (tree - MLE)/CRB = {((result['tree'] - result['mle'])[m] / s['crb']).mean():+.2f}"
+                      f"   loss/ideal: training points {np.median(r['loss_ratio_train'][m]):.3f},"
+                      f" fresh points {np.median(r['loss_ratio_fresh'][m]):.3f}"
+                      f" (largest {r['loss_ratio_fresh'][m].max():.3g})")
     save_json(out / "results.json", result)
     return result
 

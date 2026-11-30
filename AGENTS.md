@@ -73,10 +73,24 @@ python -m idealpinn run adaptive_weights  --preset paper
 python -m idealpinn run forward_benchmark --preset paper
 ```
 
-The neural paper presets have **not** been timed on this hardware. Expect
-hours, not minutes; `pinn_ensemble` is the longest. Every run prints progress
-with elapsed seconds, so extrapolate after the first few lines and report the
-estimate before waiting.
+Times on an RTX 3050 Laptop (4 GB), float32: `pinn_vs_ideal` 1.5 h,
+`pinn_ensemble` 30 min, `adaptive_weights` 5.1 h, `forward_benchmark` 1.5 h
+(1D and 2D). Every run prints progress with elapsed seconds.
+
+**To do now: rerun the first two.** Their committed `paper` results were made
+with a fixed collocation set and are over-fitted at ρ ≥ 0.5 (README, section
+2). The presets now draw new points at every Levenberg–Marquardt iteration
+(`resample_every=1`) and `pinn_vs_ideal` uses a 150-iteration α warm-up. The
+other two neural experiments do not need a rerun.
+
+```bash
+git pull
+python -m pytest -q                                   # expect: 18 passed
+python -m idealpinn run pinn_vs_ideal --preset paper
+python -m idealpinn run pinn_ensemble --preset paper
+```
+
+Do not pass `--set resample_every=0`; that reproduces the over-fitted run.
 
 `python -m idealpinn all` skips experiments that already have a
 `run_info.json` (including the shipped reference results); `--force` reruns
@@ -104,9 +118,11 @@ without saying that convergence is then not guaranteed.
 For each experiment: wall time (`seconds` in `run_info.json`), device, any
 `--set` overrides, and the lines of console output that start with four
 spaces (they are the result summaries). For `pinn_vs_ideal` and
-`pinn_ensemble` quote the `(PINN - tree)/CRB` numbers verbatim. For `pinn_ensemble` also
-report how many networks were certified at each ρ, and both the all-network
-and the certified-only lines.
+`pinn_ensemble` quote the `(PINN - tree)/CRB` numbers verbatim, with the
+`largest |.|` and both `loss/ideal` values (training points and fresh
+points). For `pinn_ensemble` also report the line `by fresh-point
+loss/ideal`, how many networks were certified at each ρ, and both the
+all-network and the certified-only lines.
 
 Flag, do not hide:
 
@@ -114,6 +130,10 @@ Flag, do not hide:
   number is a bound, not a value);
 * `(PINN - tree)/CRB` larger than about 0.5 in magnitude (network not
   converged to the predicted estimator);
+* a `loss/ideal` below 0.98 on the training points, or a fresh-point value
+  more than 1.5 times the training-point value (collocation over-fitting);
+* a mean `(PINN - tree)/CRB` that hides a large `largest |.|`: report the
+  individual networks, not only the mean;
 * Adam runs whose α is still moving at the last step.
 
 ## 6. Layout

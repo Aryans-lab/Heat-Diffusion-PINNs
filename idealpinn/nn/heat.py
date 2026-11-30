@@ -58,6 +58,7 @@ class HeatPINN:
         self.learn_alpha = learn_alpha
         self.alpha_init = alpha_init
         self.n_colloc, self.n_ic, self.n_bc = n_colloc, n_ic, n_bc
+        self.seed = seed
         self.point_chunk = 1024                # points per Jacobian block in Levenberg-Marquardt
         self._c1 = self._t(problem.ic_coef_1d)
         self._k1 = self._t(np.arange(1, problem.ic_modes + 1) * np.pi)
