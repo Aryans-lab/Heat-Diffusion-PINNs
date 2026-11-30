@@ -156,9 +156,14 @@ Observed with trained networks:
    −1.14 ± 0.22, and a straight-line fit of one against the other over the 64
    data sets has slope 1.02. The difference is a constant offset of
    +0.247 ± 0.011 CRB (+0.059 ± 0.004 at ρ = 0.5), towards the MLE, with the
-   loss 7–27 % above the ideal value. The offset does not change between
-   iteration 300 and 800 and is half as large with Fourier features. Whether
-   it is a limit of the network size is the main open quantitative question.
+   loss 7–27 % above the ideal value. Two runs at ρ = 1 on the same 16 data
+   sets, one at 1 800 iterations instead of 600 and one at width 48 instead of
+   32, each remove about a third of that offset (−0.085 ± 0.021 and
+   −0.090 ± 0.023 CRB) and leave the same residue, +0.156 and +0.150 CRB, the
+   two differing by 0.005 ± 0.025. So the offset is not a limit of the network
+   size or of the training budget separately but tracks the training loss, at
+   roughly 2 × (loss/ideal − 1), and a residual +0.15 CRB survives both. That
+   residual is the main open quantitative question.
 3. At ρ ≥ 0.5 the *first* paper runs are not a test of the theory. They used a
    fixed collocation set, and most networks over-fitted it: the training loss
    fell below the ideal value (which is a lower bound in the continuum) while

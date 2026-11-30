@@ -19,9 +19,11 @@ collocation set with new points at every iteration: in the ensemble the network
 estimate follows the closed-form estimate data set by data set (correlation
 1.00, rms 0.05 / 0.07 / 0.26 CRB at ρ = 0.1 / 0.5 / 1). At ρ = 1 the network
 moves away from the maximum-likelihood estimate by 0.89 CRB where the closed
-form says 1.14, the difference being a constant offset of +0.25 CRB whose
-origin is the one open point (two short runs to settle it are in
-[`AGENTS.md`](AGENTS.md)). Read
+form says 1.14, the difference being a constant offset of +0.25 CRB. Two short
+runs at ρ = 1 halve it and show what it is: more iterations and a wider network
+each remove about a third of it and substitute for one another, so it tracks
+how far the training loss is from the ideal value, and a residual 0.15 CRB
+survives both. Read
 [Limitations](#limitations-and-open-questions) before quoting anything.
 
 ## The idea in five lines
@@ -243,14 +245,13 @@ Entries are (PINN − tree)/CRB, mean of four data sets and the worst of them:
   signature is gone.
 * At ρ ≥ 1 the LM networks sit slightly *above* the tree value (15 of 16), with
   a fresh-point loss 7–27 % above the ideal value. Above means towards the MLE.
-  The offset stopped changing early: for the MLP at ρ = 1 it is +0.22 CRB
-  around iteration 300 and +0.22 around iteration 800, while the loss went from
-  1.15 to 1.10 times the ideal value. For the Fourier network it is +0.12
-  throughout, half as large. So more iterations of the same training are
-  unlikely to remove it, and it depends on the architecture. The likely reading
-  is that a network of this size cannot fully represent the ideal field, which
-  acts like a slightly smaller ρ. That has not been tested; a width sweep
-  would test it.
+  For the MLP at ρ = 1 the offset is +0.22 CRB at iteration 300 and +0.24 at
+  800, while the loss went from 1.15 to 1.10 times the ideal value; for the
+  Fourier network it is +0.13 throughout, half as large. This run therefore
+  pins the size of the offset but says little about its cause: 500 extra
+  iterations inside one run did not move it. Two separate runs that do change
+  the budget, in the ensemble at ρ = 1, are in the next subsection. Half the
+  offset there is training budget and half survives it.
 * It does not threaten the claim: the shift to be reproduced is 1.32 CRB at
   ρ = 1 and 4.19 CRB at ρ = 2, and the networks reproduce 1.08 and 3.81 (MLP)
   or 1.18 and 4.10 (Fourier) of it.
@@ -302,6 +303,42 @@ over data sets:
 * The correlation of 1.00 is the strongest form of the claim: the network
   estimate follows the closed-form estimate data set by data set, not only in
   its average.
+
+#### Where the +0.25 CRB offset comes from
+
+Two runs at ρ = 1, 16 data sets, changing one thing each: 1 800 Levenberg–
+Marquardt iterations instead of 600 (549 s), and width 48 instead of 32
+(4 898 parameters, 1 335 s). Both use exactly the 16 data sets of the paper
+run — the closed-form estimates agree to the last digit, so the comparison is
+paired, network by network. Offset is (PINN − tree)/CRB:
+
+| run | offset | rms(PINN − tree) | PINN − MLE | fresh loss / ideal |
+|---|---:|---:|---:|---:|
+| paper: width 32, 600 iterations | +0.247 ± 0.011 | 0.263 | −0.889 | 1.121 |
+| width 32, 1 800 iterations | **+0.156 ± 0.015** | 0.166 | −1.005 | 1.092 |
+| width 48, 600 iterations | **+0.150 ± 0.030** | 0.191 | −1.011 | 1.109 |
+
+* Either change removes about a third of the offset: −0.085 ± 0.021
+  (t = −4.1, 14 of 16 networks improved) for the extra iterations,
+  −0.090 ± 0.023 (t = −3.9, 14 of 16) for the extra width.
+* The two do not add, because each already did all of what the other does: the
+  width-48 run and the 1 800-iteration run differ by +0.005 ± 0.025 CRB on the
+  same data sets, i.e. not at all. So this is not "capacity *or* budget". Both
+  are ways of lowering the training loss, and the offset follows the loss.
+* Quantitatively the offset across all 96 networks of these runs is about twice
+  the relative excess of the fresh-point loss over the ideal value,
+  +2 × (loss/ideal − 1), and that single line predicts the offset of each of
+  the three configurations to 0.03 CRB. Within one configuration the correlation
+  is weak (±0.15), so it is a property of the training budget, not of the
+  individual network.
+* What survives is the interesting part. With 1 800 iterations every one of the
+  16 networks is still above the tree value, by +0.03 to +0.23 CRB, and the
+  loss is still 9 % above the ideal value. Fitting the two iteration counts to
+  $o \propto N^{-p}$ gives $p \approx 0.4$, so reaching the ideal loss by more
+  iterations alone would take $\mathcal{O}(100)$ times the budget.
+* A cell this leaves empty: width 48 *and* 1 800 iterations, which would say
+  whether the two exhaust the offset or leave the same floor (≈ 1.1 h on the
+  RTX 3050). Not run.
 
 ### 3. Things that went wrong and are part of the story
 
@@ -436,11 +473,14 @@ out-of-memory and what to report back: [`AGENTS.md`](AGENTS.md).
   with correlation 1.00, and the shift from the MLE at ρ = 1 is −0.89 CRB
   against −1.14 for the closed form on the same data. It is not complete
   agreement: the networks end 7–27 % above the ideal loss and are displaced
-  towards the MLE by a constant +0.25 CRB at ρ = 1 (+0.06 at ρ = 0.5). The
-  offset is stable from iteration 300 to 800 and half as large with Fourier
-  features, so it looks like a limit of the network and not of the training
-  time, but neither a wider network nor a longer run has been tried. The two
-  runs that would settle it are listed in `AGENTS.md`.
+  towards the MLE by a constant +0.25 CRB at ρ = 1 (+0.06 at ρ = 0.5). Two
+  runs at ρ = 1 (1 800 instead of 600 iterations; width 48 instead of 32) each
+  remove about a third of that offset and substitute for one another, so it is
+  a function of the training loss rather than of one budget; a residual
+  +0.15 CRB survives both, and the offset is about 2 × (loss/ideal − 1). Half
+  as large with Fourier features, for the same reason: their loss is closer to
+  the ideal value. Whether more of either removes the residual is not tested
+  (width 48 at 1 800 iterations would).
 * **Collocation over-fitting is diagnosed and fixed, not fully quantified.**
   With a fixed point set the networks undercut the continuum loss and their α
   moves by 1–14 CRB. Resampling at every iteration removed it in all 224 LM

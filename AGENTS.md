@@ -87,25 +87,27 @@ data set by data set (correlation 1.00; rms 0.05 / 0.07 / 0.26 CRB at
 ρ = 0.1 / 0.5 / 1). Do not pass `--set resample_every=0`; that reproduces the
 over-fitted run.
 
-**Open: where does the +0.25 CRB offset at ρ = 1 come from?** Every network
-ends that much above the closed-form estimate. Two runs separate training time
-from network size. Both use the first 16 data sets of the ensemble at ρ = 1
-only, and write to their own folder so the `paper` results are not touched.
+**Answered: the offset tracks the training loss, not one budget.** Two runs at
+ρ = 1 on the first 16 data sets of the ensemble, one variable each:
+
+| run | offset | rms(PINN−tree) | fresh loss / ideal |
+|---|---:|---:|---:|
+| paper, 600 iterations, width 32 (`paper`) | +0.247 ± 0.011 | 0.263 | 1.121 |
+| `offset_iters1800`, 1 800 iterations, width 32 | +0.156 ± 0.015 | 0.166 | 1.092 |
+| `offset_width48`, 600 iterations, width 48 | +0.150 ± 0.030 | 0.191 | 1.109 |
+
+Each change removes about a third of the offset and they do not add: the last
+two differ by +0.005 ± 0.025 CRB. The offset is roughly
+2 × (fresh loss/ideal − 1) across the three, and a residual +0.15 CRB survives
+both. Not run: width 48 at 1 800 iterations (≈ 1.1 h), which would say whether
+the two together remove the residue.
 
 ```bash
-# (a) three times the iterations, same network. About 8 minutes on the RTX 3050.
-python -m idealpinn run pinn_ensemble --preset paper --set rhos=[1.0] n_datasets=16 lm_iters=1800 --out results/pinn_ensemble/offset_iters1800
-
-# (b) twice the width (4 898 parameters instead of 1 298), same iterations. Not timed; expect 30-60 minutes.
-python -m idealpinn run pinn_ensemble --preset paper --set rhos=[1.0] n_datasets=16 width=48 group_size=4 --out results/pinn_ensemble/offset_width48
+python -m idealpinn run pinn_ensemble --preset paper --set "rhos=[1.0]" n_datasets=16 lm_iters=1800 --out results/pinn_ensemble/offset_iters1800
+python -m idealpinn run pinn_ensemble --preset paper --set "rhos=[1.0]" n_datasets=16 width=48 group_size=2 --out results/pinn_ensemble/offset_width48
 ```
 
-On Windows PowerShell put the list in quotes: `--set "rhos=[1.0]"`. If (b)
-runs out of GPU memory use `group_size=2`. Report, for each run, the line that
-starts with `    rho=1` and the line after it. The number that matters is
-`rms(PINN-tree)`, to be compared with 0.26 CRB in the `paper` run: if it drops
-in (a) the offset was training time, if it drops in (b) it was network size,
-if it drops in neither say so.
+`group_size=2` fits in 4 GB (1 393 MiB used); the runs took 549 s and 1 335 s.
 
 `python -m idealpinn all` skips experiments that already have a
 `run_info.json` (including the shipped reference results); `--force` reruns
