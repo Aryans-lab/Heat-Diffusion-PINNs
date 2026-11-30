@@ -12,9 +12,13 @@ The answer is computed in closed form (no network involved) and then checked
 against real PINNs trained on the same data sets.
 
 **Status: research code with first results, not a finished paper.** All seven
-experiments have now been run at the `paper` preset on one RTX 3050 in float32;
-the per-experiment outcome is under [Status](#status). Read
-[Limitations](#limitations-and-open-questions) before quoting anything.
+experiments have been run at the `paper` preset on one RTX 3050 in float32
+(the forward benchmark in 1D and 2D only). The theory, the forward benchmark
+and the network check at ρ ≤ 0.3 stand. The network check at ρ ≥ 0.5 does not
+yet: those runs over-fitted a fixed set of collocation points, the cause has
+been found and fixed in the code, and `pinn_vs_ideal` and `pinn_ensemble`
+have to be rerun (see [section 2](#2-trained-networks-versus-the-closed-form)).
+Read [Limitations](#limitations-and-open-questions) before quoting anything.
 
 ## The idea in five lines
 
@@ -88,12 +92,22 @@ loss weight depends on the resolution of the network when d ≥ 2.
 
 ### 2. Trained networks versus the closed form
 
+**Read this first.** The two `paper` runs in this section used one fixed set
+of collocation points for the whole training. At ρ ≥ 0.3 most networks
+over-fitted that set, so the numbers there measure the over-fitting, not the
+theory. The code now draws new points at every Levenberg–Marquardt iteration.
+That has been tested on a few networks only (end of this section). The two
+`paper` presets have to be rerun before anything at ρ ≥ 0.5 is quoted.
+
+#### First paper run (fixed collocation points)
+
 `results/pinn_vs_ideal/paper/`: 4 data sets × 4 values of ρ, each trained both
 as a tanh MLP and as a Fourier-feature MLP (1298 parameters, 4096 collocation
-points). Levenberg–Marquardt ran 800 iterations, Adam 60 000 steps, so 16
-networks per column. RTX 3050, float32, 92 minutes in total. Entries are
-(PINN − tree)/CRB: 0 means the trained network landed on the ideal PINN
-estimate. The last column is the closed-form prediction.
+points). Levenberg–Marquardt (LM) ran 800 iterations, Adam 60 000 steps, so 16
+networks per column. RTX 3050, float32, 92 minutes in total. Entries are the
+mean over the four data sets of (PINN − tree)/CRB: 0 means the trained network
+landed on the ideal PINN estimate. The last column is the closed-form
+prediction.
 
 | ρ | MLP + LM | MLP + Adam | Fourier + LM | Fourier + Adam | theory (tree − MLE)/CRB |
 |---:|---:|---:|---:|---:|---:|
@@ -102,37 +116,137 @@ estimate. The last column is the closed-form prediction.
 | 1.0 | +0.31 | −0.62 | −3.29 | −0.06 | −1.32 |
 | 2.0 | −25.92 | −0.44 | −7.13 | −0.26 | −4.19 |
 
-* With Levenberg–Marquardt the plain MLP lands within 0.31 CRB of the ideal
-  estimate up to ρ = 1, then fails at ρ = 2 (25.9 CRB short). Fourier + LM is
-  fine up to ρ = 0.3 and degrades at ρ ≥ 1: the richer model makes the harder
-  problems harder to optimise, not easier.
-* Adam does not converge in 60 000 steps: MLP + Adam is 0.6–3.3 CRB short at
-  every ρ. Fourier + Adam sits within 0.4 CRB of the tree estimate throughout,
-  closer than its loss suggests; that looks like under-convergence that mimics
-  the bias rather than genuine agreement, and the loss values are the check.
-* Where LM does converge it follows the closed form, including the bias at
-  ρ = 1 (−1.01 CRB against a predicted −1.32).
+The means hide what the individual networks did:
 
-The 64-data-set ensemble (`results/pinn_ensemble/paper/`, 2048 collocation
-points, LM 600 iterations, 30 minutes) repeats this as a statistic. A network is
-"certified" when its final loss is within 1 % of the closed-form ideal value:
+* **ρ = 0.1 and 0.3, MLP + LM: solid.** All eight networks are within
+  0.08 CRB of the ideal estimate.
+* **ρ = 1, MLP + LM: the +0.31 is an average of +1.14, +1.54, −1.70 and
+  +0.24.** Only one of the four networks is on the ideal estimate.
+* **ρ = 2, MLP + LM:** two networks ended at α = 0 (−52.7 and −52.3 CRB),
+  the other two at +1.26 and +0.09.
+* **Fourier + LM** is within 0.005 CRB at ρ = 0.1 and off by up to 14 CRB at
+  ρ ≥ 0.3.
 
-| ρ | certified / 64 | certified bias | theory bias | certified sd | theory sd | rms(PINN − tree) |
-|---:|---:|---:|---:|---:|---:|---:|
-| 0.1 | 43 | +0.08 | −0.03 | 1.07 | 1.01 | 0.02 CRB |
-| 0.5 | 9 | +0.18 | −0.28 | 1.77 | 1.56 | 2.32 CRB |
-| 1.0 | 4 | −0.32 | −1.14 | 3.23 | 2.02 | 2.06 CRB |
+The cause is visible in the loss. The closed form gives the lowest value the
+loss can have in the continuum, so a training loss *below* it means the
+network satisfies the PDE at the training points and not between them.
+`mse_res_dense` in `results.json` is the residual on 16 384 fresh points, and
+with it the 32 LM networks split cleanly:
 
-At ρ = 0.1 the 43 certified networks reproduce the predicted bias and spread to
-0.02 CRB. At ρ = 0.5 and 1 only a handful certify, and even those have a spread
-well above the continuum prediction, so LM does not reach the optimum on every
-data set at the larger weights. Over all 64 networks the bias is
-+0.27 / +0.02 / −1.53 and rms(PINN − tree) is 0.39 / 1.62 / 3.28 CRB.
+| LM networks, both architectures | n | loss/ideal on training points | loss/ideal on fresh points | \|PINN − tree\|/CRB |
+|---|---:|---:|---:|---:|
+| fresh-point loss within 11 % of ideal | 15 | 1.002 – 1.10 | 1.003 – 1.10 | median 0.01, largest 0.24 |
+| all others | 17 | 0.42 – 3.02 (12 of them below 1) | 1.5 – 2300 | median 1.70, largest 52.7 |
 
-The 1 % certification threshold was chosen on the eight-network smoke run
-(`results/pinn_ensemble/quick/`) and is not an independent criterion. The
-single-data-set smoke run (`results/pinn_vs_ideal/quick/`) shows why: there a
-network at 1.17 times the ideal loss is still within 0.08 CRB.
+* Every network whose loss is honest (same on fresh points as on training
+  points, and close to the ideal value) is on the ideal estimate. Every
+  network that left it has a fresh-point loss far above the ideal value.
+* The networks did reach the ideal estimate first and left it later. At
+  ρ = 1 the four MLP networks were within 0.16–0.37 CRB at iteration 300.
+  Three of them moved away afterwards, while their training loss sank to
+  0.97–1.04 of the ideal value and their fresh-point loss rose to 6.5–6.9
+  times it. The figure in `results/pinn_vs_ideal/paper/` shows the departure.
+* So Fourier features are not "harder to optimise" here. They make the
+  over-fitting easier: 10 of the 12 Fourier networks at ρ ≥ 0.3 have a
+  training loss below the ideal value.
+* The two α = 0 networks at ρ = 2 are a different failure (loss 2.5–3.0
+  times ideal, on fresh and training points alike): see section 3.
+* Adam does not over-fit (fresh and training loss agree) and does not
+  converge either: after 60 000 steps its loss is 1.02–1.9 times the ideal
+  value and α is still moving. MLP + Adam is 0.4–3.3 CRB short. Fourier + Adam
+  is within 0.5 CRB at every ρ, which may be agreement or may be a slow
+  approach from below; the Adam columns should not be quoted as a test of the
+  theory.
+
+`results/pinn_ensemble/paper/`: 64 data sets × 3 values of ρ, MLP, 2048
+collocation points, LM 600 iterations, 30 minutes. This run did not store the
+fresh-point loss, so only the training loss is available. Split by that:
+
+| ρ | training loss/ideal | n | median \|PINN − tree\|/CRB | rms |
+|---:|---|---:|---:|---:|
+| 0.1 | below 0.99 | 2 | 1.99 | 2.19 |
+| 0.1 | 0.99 – 1.01 | 43 | 0.01 | 0.02 |
+| 0.1 | 1.01 – 1.05 | 19 | 0.03 | 0.06 |
+| 0.5 | below 0.99 | 17 | 2.16 | 2.48 |
+| 0.5 | 0.99 – 1.01 | 9 | 2.23 | 2.32 |
+| 0.5 | 1.01 – 1.05 | 32 | 0.10 | 0.69 |
+| 0.5 | 1.05 – 1.2 | 6 | 0.11 | 0.11 |
+| 1.0 | below 0.99 | 16 | 3.74 | 5.14 |
+| 1.0 | 0.99 – 1.01 | 4 | 1.99 | 2.06 |
+| 1.0 | 1.01 – 1.05 | 13 | 2.10 | 3.33 |
+| 1.0 | above 1.05 | 31 | 0.44 | 1.83 |
+
+* **ρ = 0.1: solid.** 62 of 64 networks are within 0.17 CRB of the ideal
+  estimate for their data set (median 0.02, correlation 0.93 including the
+  two outliers). The two outliers (1.1 and 2.9 CRB) are the two with a loss
+  below the ideal. The mean over all 64 is +0.27 CRB, and the ideal estimate
+  on the same 64 data sets has +0.25, so the network follows the closed form;
+  the expectation of −0.03 has a sampling error of 0.13 with 64 data sets.
+* **ρ = 0.5 and 1: not usable.** 17 and 16 networks are below the ideal loss.
+  The rule used in this run ("certified" = training loss within 1 % of
+  ideal) picks networks on their way down through the ideal value: the 9 and
+  4 certified networks are 2 CRB off, while the networks at 1.01–1.2 times
+  the ideal loss, which have not over-fitted yet, are the ones near the ideal
+  estimate. The certified bias and spread at these ρ
+  (+0.18 / 1.77 and −0.32 / 3.23 in `results.json`) mean nothing.
+* Over all 64 networks: bias +0.27 / +0.02 / −1.53 CRB at ρ = 0.1 / 0.5 / 1
+  (theory −0.03 / −0.28 / −1.14) and rms(PINN − tree) 0.39 / 1.62 / 3.28.
+  The agreement of the last bias with the theory is not evidence, given the
+  scatter.
+
+#### The fix, and what has been tested
+
+1. **New collocation points at every LM iteration** (`resample_every=1`, now
+   in both presets of both experiments). The network cannot learn one point
+   set, so the loss it minimises is the continuum loss up to sampling noise.
+   It costs no extra time.
+2. **Certification on the fresh-point loss**, which cannot be below the ideal
+   value except by sampling noise. `pinn_ensemble` now stores both losses and
+   reports the agreement in bands of the fresh-point loss.
+3. **A longer α warm-up for `pinn_vs_ideal` at the `paper` preset** (150
+   iterations instead of 40), against the α = 0 collapse at ρ = 2.
+
+Tested on a 2-core CPU, float32, starting from the same data and the same
+initial weights as the paper run:
+
+| network | first paper run | rerun, fixed points | rerun with the fix |
+|---|---:|---:|---:|
+| Fourier, ρ = 1, data set 0 | −3.78 | −2.35 (fresh-point loss 137 × ideal) | +0.16 (1.07 × ideal) |
+| Fourier, ρ = 2, data set 1 | −8.90 | −5.34 (576 × ideal) | −0.10 (1.20 × ideal) |
+| MLP, ρ = 2, data set 0 | −52.7 (α = 0) | −52.7 | +0.22 (1.36 × ideal) |
+| MLP, ρ = 2, data set 3 | −52.3 (α = 0) | not run | +0.31 (1.33 × ideal) |
+
+Entries are (PINN − tree)/CRB. The reruns are 400 iterations for the Fourier
+networks and 350 for the MLP ones (estimate read at iteration 300, loss at
+350), against 800 in the paper run, so the losses are still 7–36 % above the
+ideal value. Resampling
+alone does not cure the α = 0 collapse (−52.7 and −52.3 again); the warm-up
+does.
+
+The `quick` ensemble (8 networks, 1024 points, 250 iterations;
+`results/pinn_ensemble/quick/`), same data before and after:
+
+| ρ | rms(PINN − tree), fixed points | with the fix | loss/ideal with the fix (fresh / training) |
+|---:|---:|---:|---:|
+| 0.1 | 0.18 CRB | 0.05 CRB | 1.05 / 1.03 |
+| 1.0 | 1.48 CRB | 0.25 CRB | 1.20 / 1.20 |
+
+and the `quick` single data set (`results/pinn_vs_ideal/quick/`, 200
+iterations): −0.03, +0.02 and +0.36 CRB at ρ = 0.1, 0.3 and 1, with a
+fresh-point loss of 1.02, 1.02 and 1.17 times the ideal value.
+
+A last check that the longer warm-up does no harm at small ρ (MLP, data set
+0, 400 iterations, warm-up 150): −0.01 CRB at ρ = 0.1 (loss 1.004 × ideal)
+and +0.33 CRB at ρ = 1 (1.15 × ideal; the first paper run ended at +1.14).
+
+This is 17 networks in short runs. It shows the diagnosis is right and the fix
+works where it was tried. It does not replace the `paper` reruns. One thing
+to watch in them: at ρ = 1 all seven networks trained with the fix ended
+*above* the ideal estimate, by +0.02 to +0.47 CRB, with a loss 7–20 % above
+the ideal value. That is in the direction of the MLE. It may be unfinished
+training, or a network of this size may not be able to represent the ideal
+field fully, which would act like a smaller ρ. The full iteration count will
+tell which.
 
 ### 3. Things that went wrong and are part of the story
 
@@ -142,7 +256,12 @@ network at 1.17 times the ideal loss is still within 0.08 CRB.
   α = 0.046 and α = 0.000. With α frozen for the first 40 iterations (now the
   default) none of the 8 networks in the rerun collapsed. The two runs differ
   in ensemble size and iteration count as well, so this is not a controlled
-  comparison.
+  comparison. At ρ = 2 forty iterations are not enough: 2 of 4 MLP networks in
+  the first paper run still ended at α = 0. With 150 iterations those two
+  networks reach the ideal estimate to 0.2–0.3 CRB (section 2).
+* **Networks over-fit a fixed collocation set**, and a second-order optimiser
+  does it quickly. This invalidated the first paper run at ρ ≥ 0.5 (section 2).
+  A training loss below the closed-form ideal value is the signature.
 * **Adam is slow.** After 3000 steps it is more than 30 CRB from the ideal
   estimate. After 20 000 steps (10 minutes; `results/pinn_vs_ideal/extra_adam20k/`)
   it is still 2.6 to 9.1 CRB short and α is still rising. Levenberg–Marquardt
@@ -189,10 +308,12 @@ except data × 1000, which is 1.0 CRB short of a much larger bias.
 | 2D | modern: exact constraints, Fourier features, causal weights, Adam | 1.6e-2 | 24 min |
 | 2D | exact constraints + Levenberg–Marquardt, 500 iterations | **8.6e-3** | **1.9 min** |
 
-Levenberg–Marquardt is 9–12 times faster and 6–70 times more accurate than
-Adam here. The exact-constraint recipes also beat the soft-constraint legacy
-recipe, so the ordering is not just about the optimiser. 3D is in the `paper`
-preset and was not run.
+Levenberg–Marquardt is 7–12 times faster than the Adam recipes. Its error is
+6.5 and 70 times smaller in 1D, and 1.8 and 5.8 times smaller in 2D. The
+exact-constraint recipes also beat the soft-constraint legacy recipe, so the
+ordering is not just about the optimiser. The spread over seeds is large for
+Adam (2D modern: 3.3e-3 to 5.3e-2). 3D is in the `paper` preset and was not
+run.
 
 ## Status
 
@@ -201,17 +322,25 @@ preset and was not run.
 | `bias_vs_weight` | bias, spread, coverage vs ρ, four designs | run (9 s) | run (15 min) |
 | `misspecification` | six worlds, all estimators | run (30 s) | run (9 min) |
 | `uv_divergence` | cut-off dependence, d = 1, 2, 3 | run (6 s) | run (3 min) |
-| `pinn_vs_ideal` | trained PINN vs closed form, LM and Adam | run (5 min) | run (1.5 h) |
-| `pinn_ensemble` | ensemble of PINNs vs predicted bias and spread | run (5 min) | run (30 min) |
+| `pinn_vs_ideal` | trained PINN vs closed form, LM and Adam | run with the fix (3 min) | run (1.5 h) with fixed points; **rerun needed** |
+| `pinn_ensemble` | ensemble of PINNs vs predicted bias and spread | run with the fix (2.5 min) | run (30 min) with fixed points; **rerun needed** |
 | `adaptive_weights` | which ρ loss balancing ends up at | run (4 min) | run (5.1 h) |
 | `forward_benchmark` | forward solve, three recipes, 1D–3D | run, 1D only | run, 1D and 2D |
 
-The `quick` presets and all theory were produced on a 2-core CPU sandbox with
-4 GB of RAM and no GPU; their times are for that machine. The neural `paper`
-runs were produced on an RTX 3050 Laptop GPU (4 GB) with `torch 2.5.1+cu121`
-and `float32`, and their times are for that machine. The default dtype is
-`float32`; `float64` is still accepted everywhere but is about four times
-slower on the same GPU.
+The `quick` runs of `pinn_vs_ideal` and `pinn_ensemble` were produced on a
+2-core CPU sandbox (4 GB of RAM, no GPU) with the current code. Everything
+else, the theory included, was produced on a Ryzen 5 5600H with an RTX 3050
+Laptop GPU (4 GB), `torch 2.5.1+cu121`, `float32`; the times are for the
+machine that made the run (`extra_adam20k` is an older sandbox run). The
+theory `paper` results agree with the earlier sandbox results to better than
+1e-10.
+
+The default dtype is `float32`; `float64` is still accepted everywhere
+(`dtype=torch.float64`). Whether single precision limits Levenberg–Marquardt
+at ρ ≥ 1 has not been tested: the one comparison attempted ran out of memory
+on the sandbox. The same float32 training on the GPU and on a CPU gave
+different end points for an over-fitting network (+1.14 and +0.30 CRB), so
+those end points were sensitive to rounding.
 
 ## Install and run
 
@@ -244,20 +373,22 @@ out-of-memory and what to report back: [`AGENTS.md`](AGENTS.md).
 * **Linear PDE, one scalar parameter, simple geometry.** The closed form
   relies on linearity. For non-linear PDEs the same construction is only a
   Laplace approximation.
-* **The network check is small, and 1D.** The `paper` runs use 1298-parameter
-  networks on 16 and 64 data sets. The central claim "trained PINNs follow the
-  tree-level estimator" holds where Levenberg–Marquardt converges (within
-  0.31 CRB up to ρ = 1, and 0.02 CRB across the certified ensemble at ρ = 0.1)
-  and fails where it does not (ρ = 2, and most networks at ρ = 1). Whether a
-  larger network or a better optimiser closes that gap is not known.
-* **Collocation effects are not quantified.** A network can undercut the
-  continuum loss by exploiting the finite collocation set, and its α then
-  moves (one case above, +1.3 CRB). At ρ = 1 the PDE residual on fresh points
-  was 9 times (with the α warm-up) to about 400 times (an earlier run without
-  it, not kept in `results/`) the residual on the training points. The ideal field has integrable
-  singularities in its residual at the sensor locations, so part of this may
-  be physics and not plain over-fitting; that has not been checked. A sweep
-  over `n_colloc` is the next experiment to add.
+* **The network check is small, 1D, and at present only established for
+  ρ ≤ 0.3.** The `paper` runs use 1298-parameter networks on 16 and 64 data
+  sets. "Trained PINNs follow the tree-level estimator" is supported at
+  ρ = 0.1 (62 of 64 networks within 0.17 CRB) and ρ = 0.3 (4 of 4 within
+  0.03 CRB). There the predicted bias is below 0.1 CRB, so these runs show
+  that the network finds the predicted minimiser; they do not yet show a
+  network reproducing a *bias*. That is the ρ ≥ 0.5 regime, where the first
+  paper run over-fitted and the evidence is 15 networks in short test runs
+  (section 2).
+* **Collocation over-fitting is diagnosed, not yet quantified.** With a fixed
+  point set the networks undercut the continuum loss and their α moves by
+  1–14 CRB. Resampling at every iteration removed it in every case tried. Not
+  done: a sweep over `n_colloc`, and a check of how much of the remaining
+  2–20 % excess loss is unfinished training and how much is the network's
+  limited ability to represent the ideal field, whose residual has integrable
+  singularities at the sensor locations.
 * **Scan range.** Estimates are found on a grid of ±14 CRB around the truth.
   Rows marked "scan edge" (or `edge > 0.02`) are bounds, not values.
 * **Novelty.** That soft-constrained PINN parameter estimates are biased is
@@ -280,7 +411,7 @@ out-of-memory and what to report back: [`AGENTS.md`](AGENTS.md).
 idealpinn/exact/        closed-form theory: spectral solution, kernel, estimators, studies
 idealpinn/nn/           PyTorch PINNs: analytic-derivative MLP, Levenberg–Marquardt, Adam
 idealpinn/experiments/  seven experiments, each with quick and paper presets
-tests/                  17 tests, incl. brute-force and Monte-Carlo checks of the formulas
+tests/                  18 tests, incl. brute-force and Monte-Carlo checks of the formulas
 docs/THEORY.md          definitions, derivations, references
 results/                reference outputs from the development machine
 legacy/                 the original 2025 TensorFlow project (forward PINNs, 1D–3D)

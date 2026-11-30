@@ -144,21 +144,31 @@ Derived, and verified numerically by independent computations in `tests/`:
 
 Observed with trained networks:
 
-2. A 1 298-parameter network trained with Levenberg–Marquardt reaches
-   α̂_tree to within 0.31 CRB at ρ = 0.1, 0.3 and 1 on four data sets
-   (`pinn_vs_ideal`, paper preset) and fails at ρ = 2. In the 64-data-set
-   ensemble (`pinn_ensemble`, paper preset) the 43 networks whose loss is
-   within 1 % of the ideal value at ρ = 0.1 reproduce the predicted bias and
-   spread to 0.02 CRB; at ρ = 0.5 and 1 only 9 and 4 networks certify.
+2. At ρ = 0.1 and 0.3 a 1 298-parameter network trained with
+   Levenberg–Marquardt reaches α̂_tree: all 8 networks of `pinn_vs_ideal`
+   (paper preset, tanh MLP) are within 0.08 CRB, and 62 of the 64 networks of
+   `pinn_ensemble` at ρ = 0.1 are within 0.17 CRB (median 0.02). At these ρ the
+   predicted bias is below 0.1 CRB, so this shows that the network finds the
+   predicted minimiser, not yet that it reproduces a bias.
+3. At ρ ≥ 0.5 the first paper runs are not a test of the theory. They used a
+   fixed collocation set, and most networks over-fitted it: the training loss
+   fell below the ideal value (which is a lower bound in the continuum) while
+   the loss measured on fresh points rose to 1.5–2300 times it. Across the 32
+   Levenberg–Marquardt networks of `pinn_vs_ideal`, the 15 with a fresh-point
+   loss within 11 % of the ideal value are all within 0.24 CRB of α̂_tree; the
+   other 17 are not (median 1.7 CRB). With new collocation points at every
+   iteration the over-fitting did not occur in any of the 17 networks tried in
+   short test runs, and at ρ = 1 and 2 those ended 0.02–0.47 CRB from α̂_tree.
+   The paper presets have to be rerun with that setting; see the README.
 
 Empirical findings from the experiments (see `results/`):
 
-3. With equal weights the ideal PINN is practically the MLE for the designs
+4. With equal weights the ideal PINN is practically the MLE for the designs
    studied. Bias appears once ρ ≳ 0.3 and grows with N at fixed ρ.
-4. When the model error is real (stochastic world), one loop with the right or
+5. When the model error is real (stochastic world), one loop with the right or
    a learned β is close to the Cramér–Rao bound of that world and calibrated;
    the MLE interval is strongly over-confident; tree level is biased.
-5. No estimator here removes a *deterministic* missing-physics bias; apparent
+6. No estimator here removes a *deterministic* missing-physics bias; apparent
    successes at particular ρ are cancellations.
 
 Not claimed / open:
