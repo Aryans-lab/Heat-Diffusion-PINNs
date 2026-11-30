@@ -87,6 +87,26 @@ data set by data set (correlation 1.00; rms 0.05 / 0.07 / 0.26 CRB at
 ρ = 0.1 / 0.5 / 1). Do not pass `--set resample_every=0`; that reproduces the
 over-fitted run.
 
+**Open: where does the +0.25 CRB offset at ρ = 1 come from?** Every network
+ends that much above the closed-form estimate. Two runs separate training time
+from network size. Both use the first 16 data sets of the ensemble at ρ = 1
+only, and write to their own folder so the `paper` results are not touched.
+
+```bash
+# (a) three times the iterations, same network. About 8 minutes on the RTX 3050.
+python -m idealpinn run pinn_ensemble --preset paper --set rhos=[1.0] n_datasets=16 lm_iters=1800 --out results/pinn_ensemble/offset_iters1800
+
+# (b) twice the width (4 898 parameters instead of 1 298), same iterations. Not timed; expect 30-60 minutes.
+python -m idealpinn run pinn_ensemble --preset paper --set rhos=[1.0] n_datasets=16 width=48 group_size=4 --out results/pinn_ensemble/offset_width48
+```
+
+On Windows PowerShell put the list in quotes: `--set "rhos=[1.0]"`. If (b)
+runs out of GPU memory use `group_size=2`. Report, for each run, the line that
+starts with `    rho=1` and the line after it. The number that matters is
+`rms(PINN-tree)`, to be compared with 0.26 CRB in the `paper` run: if it drops
+in (a) the offset was training time, if it drops in (b) it was network size,
+if it drops in neither say so.
+
 `python -m idealpinn all` skips experiments that already have a
 `run_info.json` (including the shipped reference results); `--force` reruns
 them. `python -m idealpinn run <experiment>` never skips.

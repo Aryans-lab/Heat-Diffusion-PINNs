@@ -17,8 +17,11 @@ experiments have been run at the `paper` preset on one RTX 3050 in float32
 stand. The network check stands too, after a rerun that replaced a fixed
 collocation set with new points at every iteration: in the ensemble the network
 estimate follows the closed-form estimate data set by data set (correlation
-1.00, rms 0.05 / 0.07 / 0.26 CRB at ρ = 0.1 / 0.5 / 1) and reproduces about two
-thirds of the bias at ρ = 1. Read
+1.00, rms 0.05 / 0.07 / 0.26 CRB at ρ = 0.1 / 0.5 / 1). At ρ = 1 the network
+moves away from the maximum-likelihood estimate by 0.89 CRB where the closed
+form says 1.14, the difference being a constant offset of +0.25 CRB whose
+origin is the one open point (two short runs to settle it are in
+[`AGENTS.md`](AGENTS.md)). Read
 [Limitations](#limitations-and-open-questions) before quoting anything.
 
 ## The idea in five lines
@@ -97,8 +100,9 @@ The `paper` runs were repeated with the fix. They now follow the closed form at
 every ρ: in the 64-data-set ensemble the network estimate tracks the
 closed-form estimate *for each individual data set*, with correlation 1.00 and
 an rms deviation of 0.05, 0.07 and 0.26 CRB at ρ = 0.1, 0.5 and 1. At ρ = 1 the
-network reproduces about two thirds of the predicted bias, the rest lost to
-unfinished training. The first run, which used one fixed collocation set, is
+network reproduces 78 % of the predicted shift away from the MLE; what is
+missing is the same +0.25 CRB for every data set. The first run, which used
+one fixed collocation set, is
 kept below because the way it failed is the evidence that the closed-form loss
 value is a usable diagnostic.
 
@@ -233,14 +237,23 @@ Entries are (PINN − tree)/CRB, mean of four data sets and the worst of them:
   They are +0.32, +0.20, +0.25 and +0.18 now, every one inside 0.32 CRB.
 * MLP at ρ = 2 went from −25.9 (two α = 0 collapses) to +0.38, worst 0.53. The
   smallest α over the 16 MLP networks is 0.091, so nothing collapsed.
-* Training and fresh-point loss now agree to 0.2 %: 1.098 against 1.100 at
-  ρ = 1, 1.222 against 1.234 at ρ = 2. The over-fitting signature is gone.
-* Every LM network sits slightly *above* the tree value, with a fresh-point
-  loss 7–23 % above the ideal value. That is the direction unfinished training
-  predicts, because tree lies below the MLE: a network that stops early keeps
-  part of the MLE. It does not threaten the claim — the bias to be reproduced
-  at ρ = 1 is 1.32 CRB and the deviation is 0.32 — but whether the offset is a
-  training budget or a limit of this network size has not been separated.
+* Training and fresh-point loss now agree to about 1 % for the MLP (1.10
+  against 1.10 at ρ = 1, 1.23 against 1.24 at ρ = 2) and to 3 % for the Fourier
+  network at ρ = 2. No network is below the ideal loss. The over-fitting
+  signature is gone.
+* At ρ ≥ 1 the LM networks sit slightly *above* the tree value (15 of 16), with
+  a fresh-point loss 7–27 % above the ideal value. Above means towards the MLE.
+  The offset stopped changing early: for the MLP at ρ = 1 it is +0.22 CRB
+  around iteration 300 and +0.22 around iteration 800, while the loss went from
+  1.15 to 1.10 times the ideal value. For the Fourier network it is +0.12
+  throughout, half as large. So more iterations of the same training are
+  unlikely to remove it, and it depends on the architecture. The likely reading
+  is that a network of this size cannot fully represent the ideal field, which
+  acts like a slightly smaller ρ. That has not been tested; a width sweep
+  would test it.
+* It does not threaten the claim: the shift to be reproduced is 1.32 CRB at
+  ρ = 1 and 4.19 CRB at ρ = 2, and the networks reproduce 1.08 and 3.81 (MLP)
+  or 1.18 and 4.10 (Fourier) of it.
 * The Adam columns are unchanged (MLP + Adam −3.30, −0.95, −0.62, −0.44;
   Fourier + Adam −0.38, −0.14, −0.06, −0.26): Adam never over-fit, and it never
   converged either.
@@ -261,9 +274,27 @@ over data sets:
   value sit at +0.17 CRB against a tree value of +0.18 on the same data, rms
   0.01 CRB. The expectation −0.03 has a sampling error of 0.13 with 64 data
   sets, so +0.25 is a property of this sample, and the network follows it.
-* At ρ = 1 the network bias is −0.63 against −0.88 for the closed form on the
-  same data and −1.14 in expectation: about two thirds of the predicted bias,
-  the rest lost to unfinished training (fresh-point loss 1.12 × ideal).
+* The bias columns of one sample of 64 data sets carry its sampling
+  fluctuation (the MLE on these data sets is at +0.25 CRB, not 0). The clean
+  comparison is the shift away from the MLE on the same data, where that
+  fluctuation cancels (third panel of the figure):
+
+  | ρ | closed form − MLE | PINN − MLE | theory expectation | PINN − closed form | slope |
+  |---:|---:|---:|---:|---:|---:|
+  | 0.1 | −0.00 ± 0.01 | −0.04 ± 0.02 | −0.01 | −0.030 ± 0.004 | 1.02 |
+  | 0.5 | −0.25 ± 0.15 | −0.19 ± 0.15 | −0.26 | +0.059 ± 0.004 | 1.01 |
+  | 1.0 | −1.14 ± 0.22 | −0.89 ± 0.22 | −1.12 | +0.247 ± 0.011 | 1.02 |
+
+  "Slope" is from a straight-line fit of (PINN − MLE) against (closed form −
+  MLE) over the 64 data sets. A slope of 1 with a constant offset means the
+  network follows every data-set-to-data-set movement of the closed form and
+  is displaced by the same small amount each time: +0.25 CRB at ρ = 1, where
+  the closed form moves individual estimates by 2.05 CRB rms. All 64 networks
+  at ρ = 0.5 and all 64 at ρ = 1 are on the same side. This is the offset
+  discussed above. The fresh-point loss is 1.04 and 1.12 times the ideal value
+  at ρ = 0.5 and 1.
+* The correlation with the MLE is 0.99, 0.58 and 0.38 at ρ = 0.1, 0.5 and 1,
+  against 1.00 with the closed form: the network is not returning the MLE.
 * The 1 % certification threshold is now nearly empty at ρ ≥ 0.5 (0 of 64): no
   network reaches within 1 % of the ideal loss in 600 iterations. 60 of 64 are
   within 5 % at ρ = 0.5 and all 64 within 20 % at ρ = 1, and the rms column is
@@ -402,17 +433,21 @@ out-of-memory and what to report back: [`AGENTS.md`](AGENTS.md).
   networks on 16 and 64 data sets. "Trained PINNs follow the tree-level
   estimator" is now supported at ρ = 0.1, 0.5 and 1: in the ensemble the rms
   deviation from the closed form on the same data is 0.05, 0.07 and 0.26 CRB
-  with correlation 1.00, and the bias the network produces is −0.63 CRB at
-  ρ = 1 against −1.14 predicted. It is not complete agreement: the networks end
-  7–23 % above the ideal loss and keep part of the MLE, so about a third of the
-  bias is lost to unfinished training. A larger network, or more iterations,
-  may close that; it has not been tested.
+  with correlation 1.00, and the shift from the MLE at ρ = 1 is −0.89 CRB
+  against −1.14 for the closed form on the same data. It is not complete
+  agreement: the networks end 7–27 % above the ideal loss and are displaced
+  towards the MLE by a constant +0.25 CRB at ρ = 1 (+0.06 at ρ = 0.5). The
+  offset is stable from iteration 300 to 800 and half as large with Fourier
+  features, so it looks like a limit of the network and not of the training
+  time, but neither a wider network nor a longer run has been tried. The two
+  runs that would settle it are listed in `AGENTS.md`.
 * **Collocation over-fitting is diagnosed and fixed, not fully quantified.**
   With a fixed point set the networks undercut the continuum loss and their α
   moves by 1–14 CRB. Resampling at every iteration removed it in all 224 LM
   networks of the reruns: none has a fresh-point loss more than 27 % above the
-  ideal value, and training and fresh-point losses agree to 0.2 %. Not done: a
-  sweep over `n_colloc`, and a check of how much of the remaining 2–23 % excess
+  ideal value, none is below it, and training and fresh-point losses agree to
+  about 1 % (3 % for Fourier features at ρ = 2). Not done: a sweep over
+  `n_colloc`, and a check of how much of the remaining 2–27 % excess
   loss is unfinished training and how much is the network's limited ability to
   represent the ideal field, whose residual has integrable singularities at the
   sensor locations.
