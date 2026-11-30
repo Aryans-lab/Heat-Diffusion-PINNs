@@ -87,20 +87,31 @@ data set by data set (correlation 1.00; rms 0.05 / 0.07 / 0.26 CRB at
 ρ = 0.1 / 0.5 / 1). Do not pass `--set resample_every=0`; that reproduces the
 over-fitted run.
 
-**Answered: the offset tracks the training loss, not one budget.** Two runs at
-ρ = 1 on the first 16 data sets of the ensemble, one variable each:
+**Partly answered: the offset shrinks with more training and with more
+width.** Two runs at ρ = 1 on the first 16 data sets of the ensemble, one
+variable each (first row: the `paper` run on the same 16 data sets):
 
 | run | offset | rms(PINN−tree) | fresh loss / ideal |
 |---|---:|---:|---:|
-| paper, 600 iterations, width 32 (`paper`) | +0.247 ± 0.011 | 0.263 | 1.121 |
-| `offset_iters1800`, 1 800 iterations, width 32 | +0.156 ± 0.015 | 0.166 | 1.092 |
+| `paper`, 600 iterations, width 24 | +0.241 ± 0.021 | 0.253 | 1.122 |
+| `offset_iters1800`, 1 800 iterations, width 24 | +0.156 ± 0.015 | 0.166 | 1.091 |
 | `offset_width48`, 600 iterations, width 48 | +0.150 ± 0.030 | 0.191 | 1.109 |
 
-Each change removes about a third of the offset and they do not add: the last
-two differ by +0.005 ± 0.025 CRB. The offset is roughly
-2 × (fresh loss/ideal − 1) across the three, and a residual +0.15 CRB survives
-both. Not run: width 48 at 1 800 iterations (≈ 1.1 h), which would say whether
-the two together remove the residue.
+Each change removes about a third of the offset (paired: −0.085 ± 0.021 and
+−0.090 ± 0.023 CRB). +0.15 CRB is left after either. Whether the two together
+remove it is not known; equal single effects do not say whether they add.
+
+**Open, one run (about 1.1 h on the RTX 3050):** both changes together.
+
+```bash
+python -m idealpinn run pinn_ensemble --preset paper --set "rhos=[1.0]" n_datasets=16 width=48 lm_iters=1800 group_size=2 --out results/pinn_ensemble/offset_width48_iters1800
+```
+
+Report the line that starts with `    rho=1` and the line after it. Compare
+the offset (mean of `(PINN - tree)/CRB`, here equal to `PINN bias` minus
+`tree, same data`) with the three rows above. Do not fit a law to it.
+
+The two finished runs were made with:
 
 ```bash
 python -m idealpinn run pinn_ensemble --preset paper --set "rhos=[1.0]" n_datasets=16 lm_iters=1800 --out results/pinn_ensemble/offset_iters1800
