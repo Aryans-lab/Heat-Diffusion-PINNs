@@ -19,12 +19,12 @@ collocation set with new points at every iteration: in the ensemble the network
 estimate follows the closed-form estimate data set by data set (correlation
 1.00, rms 0.05 / 0.07 / 0.26 CRB at ρ = 0.1 / 0.5 / 1). At ρ = 1 the network
 moves away from the maximum-likelihood estimate by 0.89 CRB where the closed
-form says 1.14, the difference being a constant offset of +0.25 CRB. Two short
-runs at ρ = 1 show that the offset shrinks when the network is trained longer
-and when it is made wider: each removes about a third of it (0.24 to 0.15 CRB,
-four standard errors). So the networks move towards the closed-form value as
-the approximation improves. Whether the remaining 0.15 CRB goes away with both
-together has not been run. Read
+form says 1.14, the difference being a constant offset of +0.25 CRB. Three
+further runs at ρ = 1 show that the offset shrinks when the network is trained
+longer and when it is made wider: each removes about a third of it, and both
+together bring it from +0.24 to +0.09 ± 0.03 CRB, so that 92 % of the
+predicted shift is reproduced. The networks move towards the closed-form value
+as the approximation improves; a small offset is still there. Read
 [Limitations](#limitations-and-open-questions) before quoting anything.
 
 ## The idea in five lines
@@ -308,13 +308,14 @@ over data sets:
 
 #### Where the +0.25 CRB offset comes from
 
-Two runs at ρ = 1, 16 data sets, changing one thing each: 1 800 Levenberg–
-Marquardt iterations instead of 600 (549 s), and width 48 instead of 24
-(4 898 parameters instead of 1 298; 1 335 s). Both use exactly the first 16
-data sets of the paper run — the closed-form estimates agree to the last digit,
-so the comparison is paired, network by network. The first row is the paper
-run restricted to those 16 data sets (all 64 give +0.247 ± 0.011). Offset is
-(PINN − tree)/CRB; on these data sets tree − MLE = −1.161:
+Three runs at ρ = 1 on 16 data sets complete a 2 × 2 table: 1 800
+Levenberg–Marquardt iterations instead of 600 (549 s), width 48 instead of 24
+(4 898 parameters instead of 1 298; 1 335 s), and both together (3 919 s).
+All use exactly the first 16 data sets of the paper run — the closed-form
+estimates agree to the last digit, so the comparison is paired, network by
+network. The first row is the paper run restricted to those 16 data sets (all
+64 give +0.247 ± 0.011). Offset is (PINN − tree)/CRB; on these data sets
+tree − MLE = −1.161:
 
 | run | offset | rms(PINN − tree) | PINN − MLE | fresh loss / ideal |
 |---|---:|---:|---:|---:|
@@ -332,18 +333,27 @@ run restricted to those 16 data sets (all 64 give +0.247 ± 0.011). Offset is
   the fraction of the predicted shift that is reproduced rises from 79 % to
   87 % with one change and to 92 % with both. The correlation with the
   closed form stays at 1.00.
-* The two reductions add: the combined run goes beyond either single change
-  (−0.147 ± 0.028 total, larger than the sum of −0.085 and −0.090). At width
-  48 and 1 800 iterations the offset is +0.094 CRB, the fresh loss is only
-  8.7 % above ideal, and three of 16 networks go slightly below the tree
-  value.
+* The two reductions roughly add. Both together remove −0.147 ± 0.028 CRB
+  (t = −5.3). The sum of the two single effects is −0.175, so the combined
+  effect is slightly smaller than the sum, by 0.028 ± 0.031, which is
+  consistent with plain addition. Going from one change to both removes a
+  further −0.06 ± 0.03 (t = −2.1 and −2.4).
+* What is left at width 48 and 1 800 iterations is +0.094 ± 0.033 CRB, 2.8
+  standard errors from zero, with the loss 8.7 % above the ideal value. So the
+  offset has not been shown to vanish. Thirteen of the 16 networks are above
+  the tree value and three are below (−0.03, −0.13, −0.22).
+* The mean offset fell; the scatter between networks did not. The standard
+  deviation of the offset over the 16 networks is 0.08 and 0.06 CRB at width
+  24 (600 and 1 800 iterations) and 0.12 and 0.13 at width 48, so
+  rms(PINN − tree) is no better for the largest run (0.160) than for width 24
+  at 1 800 iterations (0.166). The wider networks are closer on average and
+  less uniform. Sixteen data sets and one initial seed per configuration do
+  not say why.
 * No simple law links the offset to the loss: "offset ≈ 2 × (loss/ideal − 1)"
   fits the first row and the second within error but misses the third and
-  fourth, and inside one configuration the offset and the loss of a network
-  are uncorrelated (|r| ≤ 0.15).
-* With 1 800 iterations at width 24 the networks are still above tree
-  (+0.03 to +0.23). With width 48 and 1 800 iterations the residual is
-  +0.094 ± 0.033; two iteration counts are not enough to extrapolate further.
+  fourth (0.22 against 0.15 ± 0.03, 0.17 against 0.09 ± 0.03), and inside one
+  configuration the offset and the loss of a network are uncorrelated. Four
+  configurations are not enough to extrapolate to where the offset ends.
 
 ### 3. Things that went wrong and are part of the story
 
@@ -478,13 +488,14 @@ out-of-memory and what to report back: [`AGENTS.md`](AGENTS.md).
   with correlation 1.00, and the shift from the MLE at ρ = 1 is −0.89 CRB
   against −1.14 for the closed form on the same data. It is not complete
   agreement: the networks end 7–27 % above the ideal loss and are displaced
-  towards the MLE by a constant +0.25 CRB at ρ = 1 (+0.06 at ρ = 0.5). Two
-  runs at ρ = 1 (1 800 instead of 600 iterations; width 48 instead of 24) each
-  remove about a third of that offset, so it shrinks as the network
-  approximation improves; +0.15 CRB is left after either, which is 13 % of the
-  shift being reproduced. It is half as large with Fourier features. Whether
-  it vanishes with both changes together is not tested (width 48 at 1 800
-  iterations would), and no quantitative law for it has been established.
+  towards the MLE by a constant +0.25 CRB at ρ = 1 (+0.06 at ρ = 0.5). At
+  ρ = 1, on 16 data sets, 1 800 instead of 600 iterations and width 48 instead
+  of 24 each remove about a third of that offset, and both together leave
+  +0.09 ± 0.03 CRB, 8 % of the shift being reproduced. So it shrinks as the
+  network approximation improves, but it has not been shown to vanish, the
+  scatter between networks grows with the width, and no quantitative law for
+  it has been established. It is half as large with Fourier features. The
+  offset study is at ρ = 1 only, with one initial seed per network.
 * **Collocation over-fitting is diagnosed and fixed, not fully quantified.**
   With a fixed point set the networks undercut the continuum loss and their α
   moves by 1–14 CRB. Resampling at every iteration removed it in all 224 LM
