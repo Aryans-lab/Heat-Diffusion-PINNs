@@ -319,8 +319,9 @@ run restricted to those 16 data sets (all 64 give +0.247 ± 0.011). Offset is
 | run | offset | rms(PINN − tree) | PINN − MLE | fresh loss / ideal |
 |---|---:|---:|---:|---:|
 | paper: width 24, 600 iterations | +0.241 ± 0.021 | 0.253 | −0.921 | 1.122 |
-| width 24, 1 800 iterations | **+0.156 ± 0.015** | 0.166 | −1.005 | 1.091 |
-| width 48, 600 iterations | **+0.150 ± 0.030** | 0.191 | −1.011 | 1.109 |
+| width 24, 1 800 iterations | +0.156 ± 0.015 | 0.166 | −1.005 | 1.091 |
+| width 48, 600 iterations | +0.150 ± 0.030 | 0.191 | −1.011 | 1.109 |
+| width 48, 1 800 iterations | **+0.094 ± 0.033** | **0.160** | **−1.067** | **1.087** |
 
 * Either change removes about a third of the offset: −0.085 ± 0.021
   (t = −4.1, 14 of 16 networks improved) for the extra iterations,
@@ -329,24 +330,20 @@ run restricted to those 16 data sets (all 64 give +0.247 ± 0.011). Offset is
 * So the offset is neither only a matter of training time nor only of network
   size: improving either moves the networks towards the closed-form value, and
   the fraction of the predicted shift that is reproduced rises from 79 % to
-  87 %. That is the direction the theory requires. The correlation with the
+  87 % with one change and to 92 % with both. The correlation with the
   closed form stays at 1.00.
-* The two reductions are equal in size (they differ by 0.005 ± 0.025 CRB).
-  That does not say whether they add. Only the combined run, width 48 *and*
-  1 800 iterations, can say whether the two together remove the offset or
-  leave a floor (about 1.1 h on the RTX 3050). Not run.
-* No simple law links the offset to the loss. "Offset ≈ 2 × (loss/ideal − 1)"
-  fits the first row (0.244 against 0.241) and the second within its error
-  (0.182 against 0.156 ± 0.015), and misses the third (0.218 against
-  0.150 ± 0.030): the wider network lost as much offset as the longer run for
-  a smaller drop in the loss. Inside one configuration the offset and the loss
-  of a network are uncorrelated (|r| ≤ 0.15), and in `pinn_vs_ideal` the loss
-  fell from 1.15 to 1.10 between iteration 300 and 800 with no change of the
-  offset. Three configurations cannot establish a law.
-* With 1 800 iterations all 16 networks are still above the tree value, by
-  +0.03 to +0.23 CRB, with the loss 9 % above the ideal value. How many more
-  iterations it would take is not known; two iteration counts are not enough
-  to extrapolate from.
+* The two reductions add: the combined run goes beyond either single change
+  (−0.147 ± 0.028 total, larger than the sum of −0.085 and −0.090). At width
+  48 and 1 800 iterations the offset is +0.094 CRB, the fresh loss is only
+  8.7 % above ideal, and three of 16 networks go slightly below the tree
+  value.
+* No simple law links the offset to the loss: "offset ≈ 2 × (loss/ideal − 1)"
+  fits the first row and the second within error but misses the third and
+  fourth, and inside one configuration the offset and the loss of a network
+  are uncorrelated (|r| ≤ 0.15).
+* With 1 800 iterations at width 24 the networks are still above tree
+  (+0.03 to +0.23). With width 48 and 1 800 iterations the residual is
+  +0.094 ± 0.033; two iteration counts are not enough to extrapolate further.
 
 ### 3. Things that went wrong and are part of the story
 
