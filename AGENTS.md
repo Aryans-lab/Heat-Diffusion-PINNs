@@ -87,9 +87,9 @@ data set by data set (correlation 1.00; rms 0.05 / 0.07 / 0.26 CRB at
 ρ = 0.1 / 0.5 / 1). Do not pass `--set resample_every=0`; that reproduces the
 over-fitted run.
 
-**Answered: both changes together reduce the offset further.** Four runs at
-ρ = 1 on the first 16 data sets of the ensemble, one variable each (first row:
-the `paper` run on the same 16 data sets):
+**Answered: both changes together reduce the offset further.** A 2 × 2 table
+at ρ = 1 on the first 16 data sets of the ensemble (first row: the `paper` run
+on the same 16 data sets):
 
 | run | offset | rms(PINN−tree) | fresh loss / ideal |
 |---|---:|---:|---:|
@@ -99,9 +99,12 @@ the `paper` run on the same 16 data sets):
 | `offset_width48_iters1800`, 1 800 iterations, width 48 | **+0.094 ± 0.033** | **0.160** | **1.087** |
 
 Each single change removes about a third of the offset (paired: −0.085 ± 0.021
-and −0.090 ± 0.023 CRB). The two together remove more than the sum
-(−0.147 ± 0.028), reaching +0.094 CRB and 92 % of the predicted shift.
-At 8.7 % above ideal loss, the networks nearly reach the closed-form value.
+and −0.090 ± 0.023 CRB). The two together remove −0.147 ± 0.028, slightly
+less than the sum of the two (−0.175) and consistent with it, reaching
++0.094 ± 0.033 CRB and 92 % of the predicted shift, with the loss 8.7 % above
+the ideal value. The offset is smaller, not gone, and the scatter between
+networks is larger at width 48 (README, section 2). All neural runs planned
+for the paper are done.
 
 ```bash
 python -m idealpinn run pinn_ensemble --preset paper --set "rhos=[1.0]" n_datasets=16 width=48 lm_iters=1800 group_size=2 --out results/pinn_ensemble/offset_width48_iters1800
